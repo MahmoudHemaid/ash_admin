@@ -9,6 +9,184 @@
 @import "tailwindcss/components";
 @import "tailwindcss/utilities";
 
+/* Native scrollbars and date pickers follow the color scheme too */
+:root {
+  color-scheme: light;
+}
+
+:root.dark {
+  color-scheme: dark;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(148 163 184 / 0.5) transparent; /* slate-400 */
+}
+
+/* A table is as tall as its rows, until its card fills the page. From there every box around the
+   rows gives way, and the rows scroll. */
+main.admin-main:has(.table-card) {
+  --page-gap: 1rem;
+  container-type: size; /* makes 100cqh the height of the page's area, whatever is around it */
+}
+
+@media (min-width: 768px) {
+  main.admin-main:has(.table-card) {
+    --page-gap: 1.5rem;
+  }
+}
+
+/* A box of fields: one column, or two when the box itself is wide enough, also inside another box */
+.fields {
+  container-type: inline-size;
+}
+
+.fields > dl > div:first-child {
+  border-top-width: 0;
+}
+
+@container (min-width: 28rem) {
+  .fields > dl {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .fields > dl > .field-full {
+    grid-column: 1 / -1;
+  }
+
+  .fields > dl > div:first-child:not(.field-full) + div {
+    border-top-width: 0;
+  }
+}
+
+.table-card {
+  max-height: max(20rem, calc(100cqh - 2 * var(--page-gap)));
+}
+
+.table-card,
+.table-card div:has(.table-scroll) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The strip beside the header, above the scrollbar, continues the header (h-9 and its border) */
+.table-scroll {
+  --head: #f8fafc; /* slate-50 */
+  --line: #e2e8f0; /* slate-200 */
+  background: linear-gradient(var(--head) 35px, var(--line) 35px 36px, transparent 36px);
+  scrollbar-color: rgb(148 163 184 / 0.25) transparent;
+}
+
+.table-scroll:hover,
+.table-scroll:focus-within {
+  scrollbar-color: rgb(148 163 184 / 0.7) transparent;
+}
+
+/* Touch screens have no hover to reveal the copy buttons */
+@media (hover: none) {
+  dl [data-copy] {
+    opacity: 1;
+  }
+}
+
+/* iOS zooms in on smaller text when a field gets focus */
+@media (pointer: coarse) {
+  [phx-hook="DataTable"] input:not([type="checkbox"], [type="radio"]) {
+    font-size: 16px;
+  }
+}
+
+/* Our calendar takes the place of the browser's popup. Touch screens keep their own, which is made
+   for fingers, and so do browsers that can't hide the button of it. */
+.date-picker-button {
+  display: none;
+}
+
+@supports selector(::-webkit-calendar-picker-indicator) {
+  @media (pointer: fine) {
+    .date-picker-button {
+      display: flex;
+    }
+
+    [phx-hook="DatePicker"] input::-webkit-calendar-picker-indicator {
+      display: none;
+    }
+  }
+}
+
+/* Placeholders are slate-500, and slate-400 in dark mode */
+[phx-hook="DatePicker"] input[data-empty]:not(:focus),
+#form select:has(option[value=""]:checked) {
+  color: #64748b;
+}
+
+:where(.dark) [phx-hook="DatePicker"] input[data-empty]:not(:focus),
+:where(.dark) #form select:has(option[value=""]:checked) {
+  color: #94a3b8;
+}
+
+/* The browser's arrows on number filters are easy to hit by accident and look foreign */
+[data-filter] input[type="number"],
+input.calendar-jump {
+  appearance: textfield;
+}
+
+.calendar-jump::-webkit-inner-spin-button,
+.calendar-jump::-webkit-outer-spin-button,
+[data-filter] input[type="number"]::-webkit-inner-spin-button,
+[data-filter] input[type="number"]::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+/* The month in the title of a calendar is as wide as its name */
+select.calendar-jump {
+  appearance: none;
+  field-sizing: content;
+  background-position: right 0.125rem center;
+  background-size: 1.1em 1.1em;
+}
+
+.table-menu:popover-open {
+  animation: table-menu-in 120ms ease-out;
+}
+
+@keyframes table-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .table-menu:popover-open {
+    animation: none;
+  }
+}
+
+/* Selected filter options are light in dark mode, so their mark has to be dark (slate-900) */
+:where(.dark) .table-choice:checked,
+:where(.dark) .table-choice:checked:hover,
+:where(.dark) .table-choice:checked:focus {
+  background-color: #e2e8f0; /* slate-200 */
+  border-color: #e2e8f0;
+}
+
+:where(.dark) .table-choice[type="checkbox"]:checked {
+  background-image: url("data:image/svg+xml,%3csvg viewBox='0 0 16 16' fill='%230f172a' xmlns='http://www.w3.org/2000/svg'%3e%3cpath d='M12.207 4.793a1 1 0 010 1.414l-5 5a1 1 0 01-1.414 0l-2-2a1 1 0 011.414-1.414L6.5 9.086l4.293-4.293a1 1 0 011.414 0z'/%3e%3c/svg%3e");
+}
+
+:where(.dark) .table-choice[type="radio"]:checked {
+  background-image: url("data:image/svg+xml,%3csvg viewBox='0 0 16 16' fill='%230f172a' xmlns='http://www.w3.org/2000/svg'%3e%3ccircle cx='8' cy='8' r='3'/%3e%3c/svg%3e");
+}
+
+:where(.dark) .table-scroll {
+  --head: #020617; /* slate-950 */
+  --line: #1e293b; /* slate-800 */
+}
+
 /* Ensure LiveView wrapper divs pass through full height */
 [data-phx-main], [data-phx-session] {
   height: 100%;
@@ -19,6 +197,10 @@ main.admin-main::after {
   content: "";
   display: block;
   height: 4rem;
+}
+
+main.admin-main:has(.table-card)::after {
+  height: var(--page-gap);
 }
 
 /* Sortable.js drag-and-drop for array fields */
@@ -35,9 +217,14 @@ main.admin-main::after {
 
 /* CodeMirror 6 editor styling */
 .cm-editor {
-  min-height: 200px;
+  min-height: 120px;
   border: 1px solid #d1d5db;
   border-radius: 0.375rem;
+}
+
+/* Read-only values take the height of their content */
+[phx-hook="JsonView"] .cm-editor {
+  min-height: 0;
 }
 
 .cm-editor.cm-focused {
@@ -133,48 +320,46 @@ main.admin-main::after {
 }
 
 /* Dark mode */
-@media (prefers-color-scheme: dark) {
-  .cm-editor {
-    border-color: #334155; /* slate-700 */
-  }
+:where(.dark) .cm-editor {
+  border-color: #334155; /* slate-700 */
+}
 
-  .cm-editor.cm-focused {
-    outline-color: #64748b; /* slate-500 */
-  }
+:where(.dark) .cm-editor.cm-focused {
+  outline-color: #64748b; /* slate-500 */
+}
 
-  .md-editor-container {
-    border-color: #334155; /* slate-700 */
-  }
+:where(.dark) .md-editor-container {
+  border-color: #334155; /* slate-700 */
+}
 
-  .md-editor-toolbar {
-    background: #1e293b; /* slate-800 */
-    border-bottom-color: #334155; /* slate-700 */
-  }
+:where(.dark) .md-editor-toolbar {
+  background: #1e293b; /* slate-800 */
+  border-bottom-color: #334155; /* slate-700 */
+}
 
-  .md-editor-maximize-btn {
-    color: #94a3b8; /* slate-400 */
-  }
+:where(.dark) .md-editor-maximize-btn {
+  color: #94a3b8; /* slate-400 */
+}
 
-  .md-editor-maximize-btn:hover {
-    background: #334155; /* slate-700 */
-    color: #f1f5f9; /* slate-100 */
-  }
+:where(.dark) .md-editor-maximize-btn:hover {
+  background: #334155; /* slate-700 */
+  color: #f1f5f9; /* slate-100 */
+}
 
-  .md-preview-pane {
-    border-left-color: #334155; /* slate-700 */
-    background: #0f172a; /* slate-950 */
-    color: #e2e8f0; /* slate-200 */
-  }
+:where(.dark) .md-preview-pane {
+  border-left-color: #334155; /* slate-700 */
+  background: #0f172a; /* slate-950 */
+  color: #e2e8f0; /* slate-200 */
+}
 
-  .md-fullscreen {
-    background: #0f172a; /* slate-950 */
-  }
+:where(.dark) .md-fullscreen {
+  background: #0f172a; /* slate-950 */
+}
 
-  /* Input placeholders */
-  input::placeholder,
-  textarea::placeholder {
-    color: #64748b; /* slate-500 */
-    opacity: 1;
-  }
+/* Input placeholders */
+:where(.dark) input::placeholder,
+:where(.dark) textarea::placeholder {
+  color: #64748b; /* slate-500 */
+  opacity: 1;
 }
 

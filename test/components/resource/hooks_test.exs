@@ -17,12 +17,6 @@ defmodule AshAdmin.Test.Components.Resource.HooksTest do
     {:ok, view, _html} =
       live(build_conn(), "/api/admin?domain=Domain&resource=Blog&action_type=read")
 
-    render_async(view)
-
-    view
-    |> element("button[phx-click=toggle_filters]")
-    |> render_click()
-
     hooks =
       view
       |> render_async()

@@ -8,8 +8,10 @@ defmodule AshAdmin.Components.Resource.DataTable do
   use Phoenix.LiveComponent
 
   import AshAdmin.Helpers
+  alias AshAdmin.Components.Resource.DataTable.{Columns, Filters, RowMenu}
   alias AshAdmin.Components.Resource.Table
   alias AshAdmin.Themes.AshAdminTheme
+  alias Phoenix.LiveView.JS
 
   attr :resource, :atom
   attr :domain, :atom
@@ -24,20 +26,18 @@ defmodule AshAdmin.Components.Resource.DataTable do
   attr :prefix, :any, required: true
   attr :tenant, :any, required: true
   attr :polymorphic_actions, :any, required: true
+  attr :saved_hidden_columns, :map, default: %{}
 
   def render(assigns) do
     ~H"""
-    <div>
-      <div class="md:pt-10 sm:mt-0">
+    <div id={"#{@id}-container"} phx-hook="DataTable" class="group/table">
+      <div class="pt-4 md:pt-6">
         <div
           :if={@action.arguments != []}
-          class="mx-4 md:mx-16 mt-4 md:mt-10"
+          class="mx-4 md:mx-6 mb-4"
         >
-          <div
-            class="shadow-sm ring-1 ring-slate-200 dark:ring-slate-700 overflow-hidden sm:rounded-md bg-white dark:bg-slate-900"
-            style="max-width: 42rem;"
-          >
-            <div class="px-6 py-6">
+          <div class={AshAdmin.CoreComponents.card_class()}>
+            <div>
               <.form
                 :let={form}
                 :if={@query}
@@ -54,10 +54,10 @@ defmodule AshAdmin.Components.Resource.DataTable do
                   @action,
                   form
                 )}
-                <div class="py-3 text-right">
+                <div class="flex justify-end px-4 py-3 border-t border-slate-200 dark:border-slate-800">
                   <button
                     type="submit"
-                    class="inline-flex justify-center py-2 px-4 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-slate-800 hover:bg-slate-700 dark:bg-slate-200 dark:hover:bg-slate-300 dark:text-slate-900 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-slate-500"
+                    class={AshAdmin.CoreComponents.button_class(:primary)}
                   >
                     Run Query
                   </button>
@@ -67,39 +67,32 @@ defmodule AshAdmin.Components.Resource.DataTable do
           </div>
         </div>
 
-        <div :if={@tables != []} class="mx-4 md:mx-16 mt-4 md:mt-10">
-          <div class="px-6 py-4">
-            <AshAdmin.Components.Resource.SelectTable.table
-              resource={@resource}
-              action={@action}
-              on_change="change_table"
-              target={@myself}
-              table={@table}
-              tables={@tables}
-              polymorphic_actions={@polymorphic_actions}
-            />
-          </div>
+        <div :if={@tables != []} class="mx-4 md:mx-6 mb-4 max-w-xs">
+          <AshAdmin.Components.Resource.SelectTable.table
+            resource={@resource}
+            action={@action}
+            on_change="change_table"
+            target={@myself}
+            table={@table}
+            tables={@tables}
+            polymorphic_actions={@polymorphic_actions}
+          />
         </div>
 
         <div
           :if={@action.arguments == [] || @params["args"]}
-          class="h-full overflow-auto mx-4 md:mx-16 mt-4 md:mt-10"
+          class="mx-4 md:mx-6"
         >
-          <div class="shadow-sm ring-1 ring-slate-200 dark:ring-slate-700 overflow-auto sm:rounded-md bg-white dark:bg-slate-900">
-            <div class="px-2">
-              <div :if={@ash_query && (@has_filters || @has_search)} class="px-6 pt-6">
-                <button
-                  phx-click="toggle_filters"
-                  phx-target={@myself}
-                  class="inline-flex items-center gap-2 py-2 px-4 border border-slate-300 dark:border-slate-600 text-sm font-medium rounded-md text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-slate-500"
-                >
-                  <AshAdmin.CoreComponents.icon
-                    name={if @show_filters, do: "hero-funnel-solid", else: "hero-funnel"}
-                    class="h-4 w-4"
-                  />
-                  {if @show_filters, do: "Hide Filters", else: "Filters"}
-                </button>
-              </div>
+          <div class={["table-card", AshAdmin.CoreComponents.card_class()]}>
+            <div class="relative">
+              <%!-- Cinder does not re-render its controls slot when our assigns change, so this sits over it --%>
+              <Columns.menu
+                :if={@ash_query && @has_toolbar}
+                id={"#{@id}-columns"}
+                resource={@resource}
+                hidden={@hidden_columns}
+                target={@myself}
+              />
               <Cinder.collection
                 :if={@ash_query}
                 query={@ash_query}
@@ -107,87 +100,56 @@ defmodule AshAdmin.Components.Resource.DataTable do
                 tenant={@tenant}
                 page_size={@page_size}
                 pagination={@pagination_mode}
-                show_filters={@show_filters}
+                show_filters={true}
+                click={
+                  AshAdmin.Resource.show_action(@resource) &&
+                    (&JS.navigate(RowMenu.show_path(&1, assigns)))
+                }
                 query_opts={[authorize?: @authorizing]}
                 theme={AshAdminTheme}
               >
+                <:controls :let={controls}>
+                  <Filters.toolbar id={@id} controls={controls} resource={@resource} />
+                </:controls>
+
+                <:empty :let={context}>
+                  <%!-- Stays in the middle of what is visible, however wide the table is --%>
+                  <div class="sticky left-1/2 w-fit -translate-x-1/2">
+                    {if context.filtered?,
+                      do: "No records match your filters.",
+                      else: "No records yet."}
+                  </div>
+                </:empty>
+
                 <!-- Generate columns with simple sortable/filterable configuration -->
                 <:col
                   :let={record}
-                  :for={field_name <- AshAdmin.Resource.table_columns(@resource)}
+                  :for={field_name <- Columns.ordered(@resource)}
                   field={to_string(field_name)}
                   label={to_name(field_name)}
-                  filter={filterable?(@resource, field_name)}
-                  sort={sortable?(@resource, field_name)}
-                  search={searchable?(@resource, field_name)}
+                  filter={Columns.filter_type(@resource, field_name)}
+                  sort={Columns.sortable?(@resource, field_name)}
+                  search={Columns.searchable?(@resource, field_name)}
+                  class={Columns.class(@resource, field_name, @hidden_columns)}
                 >
                   {render_field_value(record, field_name, assigns)}
                 </:col>
 
-                <!-- Action buttons column -->
-                <:col :let={record} :if={actions?(@resource)} label="">
-                  <div class="flex items-center gap-1">
-                    <%!-- Show --%>
-                    <.link
-                      :if={AshAdmin.Resource.show_action(@resource)}
-                      navigate={
-                        admin_path(@prefix,
-                          domain: AshAdmin.Domain.name(@domain),
-                          resource: AshAdmin.Resource.name(@resource),
-                          table: @table,
-                          primary_key: encode_primary_key(record),
-                          action_type: "read"
-                        )
-                      }
-                      class="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                      title="View"
-                    >
-                      <AshAdmin.CoreComponents.icon name="hero-eye" class="h-4 w-4" />
-                    </.link>
-
-                    <%!-- Edit: direct or dropdown --%>
-                    <.row_actions
-                      actions={update_actions_list(@resource)}
-                      record={record}
-                      action_type="update"
-                      icon="hero-pencil"
-                      title="Edit"
-                      hover_class="hover:text-slate-600 dark:hover:text-slate-200"
-                      dropdown_id={"edit-dropdown-#{encode_primary_key(record)}"}
-                      prefix={@prefix}
-                      domain={@domain}
-                      resource={@resource}
-                      table={@table}
-                    />
-
-                    <%!-- Destroy: direct or dropdown --%>
-                    <.row_actions
-                      actions={destroy_actions_list(@resource)}
-                      record={record}
-                      action_type="destroy"
-                      icon="hero-trash"
-                      title="Delete"
-                      hover_class="hover:text-rose-500 dark:hover:text-rose-400"
-                      dropdown_id={"destroy-dropdown-#{encode_primary_key(record)}"}
-                      prefix={@prefix}
-                      domain={@domain}
-                      resource={@resource}
-                      table={@table}
-                    />
-
-                    <%!-- Set as actor --%>
-                    <button
-                      :if={@actor_controls && AshAdmin.Resource.actor?(@resource)}
-                      phx-click="set_actor"
-                      phx-value-resource={AshAdmin.Resource.name(@resource)}
-                      phx-value-domain={AshAdmin.Domain.name(@domain)}
-                      phx-value-pkey={encode_primary_key(record)}
-                      class="p-1 text-slate-400 hover:text-amber-500 dark:hover:text-amber-400"
-                      title="Set as actor"
-                    >
-                      <AshAdmin.CoreComponents.icon name="hero-key" class="h-4 w-4" />
-                    </button>
-                  </div>
+                <:col
+                  :let={record}
+                  :if={actions?(@resource)}
+                  label=""
+                  class="sticky right-0 w-14 [th&]:z-20 [td&]:bg-white dark:[td&]:bg-slate-900 group-hover/row:[td&]:bg-slate-50 dark:group-hover/row:[td&]:bg-slate-800"
+                >
+                  <RowMenu.row_menu
+                    id={"row-menu-#{encode_primary_key(record)}"}
+                    record={record}
+                    domain={@domain}
+                    resource={@resource}
+                    table={@table}
+                    prefix={@prefix}
+                    actor_controls={@actor_controls}
+                  />
                 </:col>
               </Cinder.collection>
             </div>
@@ -198,91 +160,19 @@ defmodule AshAdmin.Components.Resource.DataTable do
     """
   end
 
-  attr :actions, :list, required: true
-  attr :record, :any, required: true
-  attr :action_type, :string, required: true
-  attr :icon, :string, required: true
-  attr :title, :string, required: true
-  attr :hover_class, :string, required: true
-  attr :dropdown_id, :string, required: true
-  attr :prefix, :any, required: true
-  attr :domain, :any, required: true
-  attr :resource, :any, required: true
-  attr :table, :any, required: true
-
-  defp row_actions(%{actions: []} = assigns), do: ~H""
-
-  defp row_actions(%{actions: [_single]} = assigns) do
-    ~H"""
-    <.link
-      navigate={
-        admin_path(@prefix,
-          domain: AshAdmin.Domain.name(@domain),
-          resource: AshAdmin.Resource.name(@resource),
-          action_type: @action_type,
-          action: hd(@actions).name,
-          table: @table,
-          primary_key: encode_primary_key(@record)
-        )
-      }
-      class={["p-1 text-slate-400", @hover_class]}
-      title={@title}
-    >
-      <AshAdmin.CoreComponents.icon name={@icon} class="h-4 w-4" />
-    </.link>
-    """
-  end
-
-  defp row_actions(assigns) do
-    ~H"""
-    <div class="relative">
-      <button
-        type="button"
-        phx-click={Phoenix.LiveView.JS.toggle(to: "##{@dropdown_id}")}
-        class={["p-1 text-slate-400", @hover_class]}
-        title={@title}
-      >
-        <AshAdmin.CoreComponents.icon name={@icon} class="h-4 w-4" />
-      </button>
-      <div
-        id={@dropdown_id}
-        class="hidden absolute right-0 top-full mt-1 w-40 bg-white dark:bg-slate-800 rounded-md shadow-lg ring-1 ring-slate-200 dark:ring-slate-700 py-1 z-30"
-        phx-click-away={Phoenix.LiveView.JS.hide(to: "##{@dropdown_id}")}
-      >
-        <.link
-          :for={action <- @actions}
-          navigate={
-            admin_path(@prefix,
-              domain: AshAdmin.Domain.name(@domain),
-              resource: AshAdmin.Resource.name(@resource),
-              action_type: @action_type,
-              action: action.name,
-              table: @table,
-              primary_key: encode_primary_key(@record)
-            )
-          }
-          class="block px-3 py-1.5 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
-        >
-          {action_label(action)}
-        </.link>
-      </div>
-    </div>
-    """
-  end
-
   def mount(socket) do
     {:ok,
      socket
      |> assign_new(:initialized, fn -> false end)
      |> assign_new(:default, fn -> nil end)
-     |> assign_new(:show_filters, fn -> false end)}
+     |> assign_new(:hidden_columns, fn -> [] end)}
   end
 
   def update(assigns, socket) do
     if assigns[:initialized] do
       {:ok, socket}
     else
-      socket = assign(socket, assigns)
+      socket = socket |> assign(assigns) |> restore_hidden_columns()
       params = socket.assigns[:params] || %{}
       arguments = params["args"]
 
@@ -332,15 +222,13 @@ defmodule AshAdmin.Components.Resource.DataTable do
 
       {page_size, pagination_mode} = pagination_config(socket.assigns.action)
 
-      has_filters = AshAdmin.Resource.table_filterable_columns(socket.assigns.resource) != []
-      has_search = AshAdmin.Resource.table_searchable_columns(socket.assigns.resource) != []
-
       socket =
         assign(socket,
           page_size: page_size,
           pagination_mode: pagination_mode,
-          has_filters: has_filters,
-          has_search: has_search
+          has_toolbar:
+            AshAdmin.Resource.table_filterable_columns(socket.assigns.resource) != [] ||
+              AshAdmin.Resource.table_searchable_columns(socket.assigns.resource) != []
         )
 
       {:ok,
@@ -374,8 +262,51 @@ defmodule AshAdmin.Components.Resource.DataTable do
     end
   end
 
-  def handle_event("toggle_filters", _params, socket) do
-    {:noreply, assign(socket, :show_filters, !socket.assigns.show_filters)}
+  # The browser keeps these, so they can name columns the resource no longer has
+  defp restore_hidden_columns(socket) do
+    resource = socket.assigns.resource
+
+    saved =
+      case socket.assigns[:saved_hidden_columns] do
+        %{} = saved -> List.wrap(saved[inspect(resource)])
+        _ -> []
+      end
+
+    hidden = Enum.filter(AshAdmin.Resource.table_columns(resource), &(to_string(&1) in saved))
+
+    assign(socket, :hidden_columns, hidden)
+  end
+
+  defp hide_columns(socket, hidden) do
+    socket
+    |> assign(:hidden_columns, hidden)
+    |> push_event("hidden_columns", %{
+      resource: inspect(socket.assigns.resource),
+      columns: hidden
+    })
+  end
+
+  def handle_event("toggle_column", %{"column" => name}, socket) do
+    columns = AshAdmin.Resource.table_columns(socket.assigns.resource)
+    hidden = socket.assigns.hidden_columns
+
+    case Enum.find(columns, &(to_string(&1) == name)) do
+      nil ->
+        {:noreply, socket}
+
+      column ->
+        hidden = if column in hidden, do: List.delete(hidden, column), else: [column | hidden]
+        {:noreply, hide_columns(socket, hidden)}
+    end
+  end
+
+  def handle_event("toggle_id_columns", _params, socket) do
+    ids = Columns.id_columns(socket.assigns.resource)
+    hidden = socket.assigns.hidden_columns
+
+    hidden = if ids -- hidden == [], do: hidden -- ids, else: Enum.uniq(ids ++ hidden)
+
+    {:noreply, hide_columns(socket, hidden)}
   end
 
   def handle_event("validate", %{"query" => query}, socket) do
@@ -534,7 +465,7 @@ defmodule AshAdmin.Components.Resource.DataTable do
     show_sensitive_fields = AshAdmin.Resource.show_sensitive_fields(assigns.resource)
 
     if attribute do
-      Table.render_attribute(
+      Table.render_cell(
         assigns.domain,
         record,
         attribute,
@@ -551,83 +482,10 @@ defmodule AshAdmin.Components.Resource.DataTable do
       "..."
   end
 
-  # Check if a field should be sortable
-  defp sortable?(resource, field_name) do
-    sortable_columns = AshAdmin.Resource.table_sortable_columns(resource)
-
-    case sortable_columns do
-      # If not specified, everything is sortable
-      nil -> true
-      list -> field_name in list
-    end
-  end
-
-  # Check if a field should be filterable
-  defp filterable?(resource, field_name) do
-    filterable_columns = AshAdmin.Resource.table_filterable_columns(resource)
-
-    case filterable_columns do
-      # If not specified, everything is filterable
-      nil -> true
-      list -> field_name in list && has_attribute?(resource, field_name)
-    end
-  end
-
-  # Check if a field is searched by the table search box
-  defp searchable?(resource, field_name) do
-    field_name in AshAdmin.Resource.table_searchable_columns(resource)
-  end
-
-  # Check if field is an actual resource attribute (not a relationship or calculated field)
-  defp has_attribute?(resource, field_name) do
-    Ash.Resource.Info.field(resource, field_name) != nil
-  end
-
   defp actions?(resource) do
     AshAdmin.Helpers.primary_action(resource, :update) ||
       AshAdmin.Resource.show_action(resource) ||
       AshAdmin.Resource.actor?(resource) ||
       AshAdmin.Helpers.primary_action(resource, :destroy)
-  end
-
-  defp update_actions_list(resource) do
-    case AshAdmin.Resource.update_actions(resource) do
-      nil ->
-        resource
-        |> Ash.Resource.Info.actions()
-        |> Enum.filter(&(&1.type == :update))
-
-      [] ->
-        []
-
-      action_names ->
-        resource
-        |> Ash.Resource.Info.actions()
-        |> Enum.filter(&(&1.type == :update && &1.name in action_names))
-    end
-  end
-
-  defp destroy_actions_list(resource) do
-    case AshAdmin.Resource.destroy_actions(resource) do
-      nil ->
-        resource
-        |> Ash.Resource.Info.actions()
-        |> Enum.filter(&(&1.type == :destroy))
-
-      [] ->
-        []
-
-      action_names ->
-        resource
-        |> Ash.Resource.Info.actions()
-        |> Enum.filter(&(&1.type == :destroy && &1.name in action_names))
-    end
-  end
-
-  defp action_label(action) do
-    action.name
-    |> to_string()
-    |> String.split("_")
-    |> Enum.map_join(" ", &String.capitalize/1)
   end
 end

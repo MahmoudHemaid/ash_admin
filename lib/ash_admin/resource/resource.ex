@@ -99,6 +99,26 @@ defmodule AshAdmin.Resource do
         doc:
           "The list of columns that the table search box searches. A search box shows only when this is set. Each column must also be in the table columns."
       ],
+      table_pinned_columns: [
+        type: {:list, :atom},
+        doc:
+          "The table columns, up to three, that come first and stay in view when the table scrolls sideways. Defaults to the first column. Use `[]` to pin none."
+      ],
+      table_column_widths: [
+        type: :keyword_list,
+        doc:
+          "The width of table columns, as `:xs`, `:sm`, `:md`, `:lg` or `:xl`. For example: `table_column_widths notes: :xl, status: :xs`. Other columns get a width that suits their type and label."
+      ],
+      table_column_alignments: [
+        type: :keyword_list,
+        doc:
+          "The alignment of table columns, as `:left`, `:center` or `:right`. For example: `table_column_alignments order_number: :left`. By default numbers go right, so their digits line up, and everything else goes left. Lists of related records follow it too."
+      ],
+      badge_colors: [
+        type: :keyword_list,
+        doc:
+          "The colors of the values of attributes with a fixed set of values, as `:green`, `:amber`, `:red` or `:blue`. For example: `badge_colors status: [active: :green, cancelled: :red]`. Values without a color get a plain badge."
+      ],
       format_fields: [
         type: {:list, :any},
         doc: """
@@ -151,6 +171,7 @@ defmodule AshAdmin.Resource do
       AshAdmin.Resource.Transformers.AddPositionSortCalculation
     ],
     verifiers: [
+      AshAdmin.Resource.Verifiers.VerifyBadgeColors,
       AshAdmin.Resource.Verifiers.VerifyFileArgumentsExist,
       AshAdmin.Resource.Verifiers.VerifyShowRelationshipFields
     ]
@@ -207,7 +228,8 @@ defmodule AshAdmin.Resource do
     end
   end
 
-  defp version?(resource) do
+  @doc false
+  def version?(resource) do
     resource.resource_version?()
   rescue
     _ ->
@@ -306,6 +328,31 @@ defmodule AshAdmin.Resource do
 
   def table_searchable_columns(resource) do
     Spark.Dsl.Extension.get_opt(resource, [:admin], :table_searchable_columns, [], true)
+  end
+
+  def table_pinned_columns(resource) do
+    Spark.Dsl.Extension.get_opt(resource, [:admin], :table_pinned_columns, nil, true)
+  end
+
+  def badge_colors(resource) do
+    Spark.Dsl.Extension.get_opt(resource, [:admin], :badge_colors, [], true)
+  end
+
+  def table_column_alignments(resource) do
+    Spark.Dsl.Extension.get_opt(resource, [:admin], :table_column_alignments, [], true)
+  end
+
+  def table_column_widths(resource) do
+    Spark.Dsl.Extension.get_opt(resource, [:admin], :table_column_widths, [], true)
+  end
+
+  @doc false
+  def actions_of_type(resource, type) when type in [:update, :destroy] do
+    allowed = if type == :update, do: update_actions(resource), else: destroy_actions(resource)
+
+    resource
+    |> Ash.Resource.Info.actions()
+    |> Enum.filter(&(&1.type == type && (is_nil(allowed) || &1.name in allowed)))
   end
 
   defp find_polymorphic_tables(resource, domains) do

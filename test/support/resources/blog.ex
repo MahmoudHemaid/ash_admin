@@ -26,5 +26,8 @@ defmodule AshAdmin.Test.Blog do
     resource_group(:group_b)
     table_searchable_columns([:body])
     table_filterable_columns([])
+    table_pinned_columns([:body, :id])
+    table_column_widths(body: :lg)
+    table_column_alignments(body: :center)
   end
 end

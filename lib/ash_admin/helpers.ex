@@ -79,7 +79,10 @@ defmodule AshAdmin.Helpers do
     name
     |> to_string()
     |> String.split("_")
-    |> Enum.map_join(" ", &String.capitalize/1)
+    |> Enum.map_join(" ", fn
+      "id" -> "ID"
+      word -> String.capitalize(word)
+    end)
   end
 
   def sensitive?(%{sensitive?: true}) do

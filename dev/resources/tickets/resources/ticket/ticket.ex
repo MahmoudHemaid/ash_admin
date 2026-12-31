@@ -19,6 +19,7 @@ defmodule Demo.Tickets.Ticket do
   admin do
     show_action :read
     table_columns [:id, :representative, :reporter, :reporter_id, :subject, :status, :description, :reporter_name]
+    badge_colors status: [new: :blue, investigating: :amber, closed: :green]
     format_fields [
       description: {AdminFieldFormats, :format_field, [:description]},
       inserted_at: {AdminFieldFormats, :format_field, [:inserted_at]},

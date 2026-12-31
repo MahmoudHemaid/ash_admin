@@ -11,7 +11,8 @@ const fs = require("fs");
 const path = require("path");
 
 module.exports = {
-  darkMode: 'media',
+  // `:where` keeps dark: classes as specific as any other class
+  darkMode: ['class', ':where(.dark)'],
   content: [
     "./js/**/*.js",
     "./../lib/ash_admin/components/**/*.*ex",
@@ -19,7 +20,11 @@ module.exports = {
     "./../lib/ash_admin/themes/**/*.*ex",
     "../deps/cinder/**/*.*ex",
   ],
-  safelist: ["prose", "dark:prose-invert", "max-w-none", "border-l-4"],
+  safelist: [
+    "prose", "dark:prose-invert", "max-w-none", "border-l-4",
+    // Offsets of the second and third pinned table column: one or two column widths
+    ...Array.from({ length: 41 }, (_, i) => `sm:left-[${i + 8}rem]`),
+  ],
   theme: {
     extend: {
       colors: {

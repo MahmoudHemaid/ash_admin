@@ -10,8 +10,11 @@ defmodule AshAdmin.Components.Resource.Table do
   import AshAdmin.Helpers
   import AshAdmin.CoreComponents
   alias Ash.Resource.Relationships.{BelongsTo, HasOne}
+  alias AshAdmin.Components.Resource.DataTable.Columns
+  alias AshAdmin.Components.Resource.Helpers.CompactValue
   alias AshAdmin.Components.Resource.Helpers.FormatHelper
   alias AshAdmin.Components.Resource.SensitiveAttribute
+  alias Phoenix.LiveView.JS
 
   attr :attributes, :any, default: nil
   attr :data, :list, default: nil
@@ -32,19 +35,43 @@ defmodule AshAdmin.Components.Resource.Table do
   def table(assigns) do
     ~H"""
     <div>
-      <table class="rounded-t-lg m-5 w-5/6 mx-auto text-left">
-        <thead class="text-left border-b-2 border-slate-200 dark:border-slate-700">
+      <table class="w-full text-left text-[13px]">
+        <thead class="bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800">
           <th
             :for={attribute <- attributes(@resource, @attributes, @skip)}
-            class="py-2 pr-2 text-sm font-semibold text-slate-900 dark:text-slate-100"
+            class={[
+              "h-9 px-3 first:pl-4 text-xs font-medium whitespace-nowrap text-slate-500 dark:text-slate-400",
+              Columns.align_class(@resource, attribute)
+            ]}
           >
             {to_name(attribute.name)}
           </th>
+          <th
+            :if={@actions && actions?(@resource)}
+            class="sticky right-0 bg-slate-50 dark:bg-slate-950"
+          >
+          </th>
         </thead>
         <tbody>
-          <tr :for={record <- @data} class="border-b border-slate-200 dark:border-slate-700">
-            <td :for={attribute <- attributes(@resource, @attributes, @skip)} class="py-3">
-              {render_attribute(
+          <tr
+            :for={record <- @data}
+            phx-click={
+              @actions && AshAdmin.Resource.show_action(@resource) &&
+                JS.navigate(show_path(record, assigns))
+            }
+            class={[
+              "group/row border-b last:border-b-0 border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800",
+              @actions && AshAdmin.Resource.show_action(@resource) && "cursor-pointer"
+            ]}
+          >
+            <td
+              :for={attribute <- attributes(@resource, @attributes, @skip)}
+              class={[
+                "h-10 px-3 first:pl-4 max-w-xs truncate tabular-nums text-slate-600 dark:text-slate-300",
+                Columns.align_class(@resource, attribute)
+              ]}
+            >
+              {render_cell(
                 @domain,
                 record,
                 attribute,
@@ -54,67 +81,71 @@ defmodule AshAdmin.Components.Resource.Table do
                 @relationship_name
               )}
             </td>
-            <td :if={@actions && actions?(@resource)}>
-              <div class="flex h-max justify-items-center">
+            <td
+              :if={@actions && actions?(@resource)}
+              phx-click={%JS{}}
+              class="sticky right-0 cursor-default bg-white dark:bg-slate-900 group-hover/row:bg-slate-50 dark:group-hover/row:bg-slate-800"
+            >
+              <div class="flex items-center justify-end gap-2 pl-3 pr-4">
                 <div :if={AshAdmin.Resource.show_action(@resource)}>
-                  <.link navigate={
-                    admin_path(@prefix,
-                      domain: AshAdmin.Domain.name(@domain),
-                      resource: AshAdmin.Resource.name(@resource),
-                      table: @table,
-                      primary_key: encode_primary_key(record),
-                      action_type: "read"
-                    )
-                  }>
+                  <.link navigate={show_path(record, assigns)} aria-label="View">
                     <.icon
-                      name="hero-information-circle-solid"
-                      class="h-5 w-5 text-slate-500 dark:text-slate-400"
+                      name="hero-eye"
+                      class="h-4 w-4 text-slate-500 dark:text-slate-400"
                     />
                   </.link>
                 </div>
 
                 <div :if={AshAdmin.Helpers.primary_action(@resource, :update)}>
-                  <.link navigate={
-                    admin_path(@prefix,
-                      domain: AshAdmin.Domain.name(@domain),
-                      resource: AshAdmin.Resource.name(@resource),
-                      action_type: "update",
-                      table: @table,
-                      primary_key: encode_primary_key(record)
-                    )
-                  }>
+                  <.link
+                    aria-label="Update"
+                    navigate={
+                      admin_path(@prefix,
+                        domain: AshAdmin.Domain.name(@domain),
+                        resource: AshAdmin.Resource.name(@resource),
+                        action_type: "update",
+                        table: @table,
+                        primary_key: encode_primary_key(record)
+                      )
+                    }
+                  >
                     <.icon
-                      name="hero-pencil-solid"
-                      class="h-5 w-5 text-slate-500 dark:text-slate-400"
+                      name="hero-pencil"
+                      class="h-4 w-4 text-slate-500 dark:text-slate-400"
                     />
                   </.link>
                 </div>
 
                 <div :if={AshAdmin.Helpers.primary_action(@resource, :destroy)}>
-                  <.link navigate={
-                    admin_path(@prefix,
-                      domain: AshAdmin.Domain.name(@domain),
-                      resource: AshAdmin.Resource.name(@resource),
-                      action_type: "destroy",
-                      table: @table,
-                      primary_key: encode_primary_key(record)
-                    )
-                  }>
+                  <.link
+                    aria-label="Delete"
+                    navigate={
+                      admin_path(@prefix,
+                        domain: AshAdmin.Domain.name(@domain),
+                        resource: AshAdmin.Resource.name(@resource),
+                        action_type: "destroy",
+                        table: @table,
+                        primary_key: encode_primary_key(record)
+                      )
+                    }
+                  >
                     <.icon
-                      name="hero-x-circle-solid"
-                      class="h-5 w-5 text-slate-500 dark:text-slate-400"
+                      name="hero-trash"
+                      class="h-4 w-4 text-slate-500 dark:text-slate-400"
                     />
                   </.link>
                 </div>
 
                 <button
                   :if={@actor_controls && AshAdmin.Resource.actor?(@resource)}
+                  type="button"
+                  aria-label="Set as actor"
                   phx-click="set_actor"
                   phx-value-resource={AshAdmin.Resource.name(@resource)}
                   phx-value-domain={AshAdmin.Domain.name(@domain)}
                   phx-value-pkey={encode_primary_key(record)}
                 >
-                  <.icon name="hero-key-solid" class="h-5 w-5 text-slate-500 dark:text-slate-400" />
+                  <.icon name="hero-key" class="h-4 w-4 text-slate-500 dark:text-slate-400" />
                 </button>
               </div>
             </td>
@@ -123,6 +154,16 @@ defmodule AshAdmin.Components.Resource.Table do
       </table>
     </div>
     """
+  end
+
+  defp show_path(record, assigns) do
+    admin_path(assigns.prefix,
+      domain: AshAdmin.Domain.name(assigns.domain),
+      resource: AshAdmin.Resource.name(assigns.resource),
+      table: assigns.table,
+      primary_key: encode_primary_key(record),
+      action_type: "read"
+    )
   end
 
   defp attributes(resource, nil, skip) do
@@ -138,6 +179,33 @@ defmodule AshAdmin.Components.Resource.Table do
     end)
     |> Enum.filter(& &1)
     |> Enum.reject(&(&1.name in skip))
+  end
+
+  # `render_attribute/7`, with ids, dates and the like in their compact form
+  def render_cell(
+        domain,
+        record,
+        attribute,
+        formats,
+        show_sensitive_fields,
+        load_opts,
+        relationship
+      ) do
+    compact =
+      if !sensitive?(attribute) && !Keyword.has_key?(formats || [], attribute.name) do
+        CompactValue.render(attribute, Map.get(record, attribute.name), :short, record.__struct__)
+      end
+
+    compact ||
+      render_attribute(
+        domain,
+        record,
+        attribute,
+        formats,
+        show_sensitive_fields,
+        load_opts,
+        relationship
+      )
   end
 
   def render_attribute(

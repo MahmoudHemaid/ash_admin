@@ -70,6 +70,8 @@ defmodule AshAdmin.PageLive do
      |> assign(:tenant_suggestions, [])
      |> assign(:sidebar_open, false)
      |> assign(:sidebar_collapsed, sidebar_collapsed?(socket, session))
+     |> assign(:saved_hidden_columns, saved_hidden_columns(socket))
+     |> reload_outdated_page()
      |> then(fn socket ->
        assign(socket, AshAdmin.ActorPlug.actor_assigns(socket, session))
      end)
@@ -156,6 +158,7 @@ defmodule AshAdmin.PageLive do
             table={@table}
             tables={@tables}
             polymorphic_actions={@polymorphic_actions}
+            saved_hidden_columns={@saved_hidden_columns}
             prefix={@prefix}
           />
         </main>
@@ -169,6 +172,26 @@ defmodule AshAdmin.PageLive do
   defp sidebar_collapsed?(socket, session) do
     connect_params = (connected?(socket) && get_connect_params(socket)) || %{}
     (connect_params["sidebar_collapsed"] || session["sidebar_collapsed"]) == "true"
+  end
+
+  # A page that was open during an upgrade gets the new markup, but keeps the old inlined assets
+  defp reload_outdated_page(socket) do
+    version = AshAdmin.Layouts.version()
+
+    case connected?(socket) && get_connect_params(socket) do
+      %{"version" => loaded} when is_binary(loaded) and loaded != version ->
+        push_event(socket, "ash_admin_outdated", %{version: version})
+
+      _ ->
+        socket
+    end
+  end
+
+  defp saved_hidden_columns(socket) do
+    case connected?(socket) && get_connect_params(socket) do
+      %{"hidden_columns" => %{} = hidden} -> hidden
+      _ -> %{}
+    end
   end
 
   defp domains(otp_app) do

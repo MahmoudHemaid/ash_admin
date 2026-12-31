@@ -145,7 +145,7 @@ defmodule AshAdmin.MixProject do
   # Run "mix help deps" to learn about dependencies.
   defp deps do
     [
-      {:cinder, "~> 0.9"},
+      {:cinder, "~> 0.12 and >= 0.12.1"},
       {:ash, "~> 3.0 and >= 3.4.63"},
       {:ash_phoenix, "~> 2.0 and >= 2.3.20"},
       {:phoenix_view, "~> 2.0"},

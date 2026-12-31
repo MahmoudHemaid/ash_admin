@@ -316,7 +316,7 @@ defmodule AshAdmin.CoreComponents do
           name={@name}
           value="true"
           checked={@checked}
-          class="rounded border-zinc-300 text-zinc-900 focus:ring-0"
+          class={check_class()}
           {@rest}
         />
         {@label}
@@ -329,11 +329,11 @@ defmodule AshAdmin.CoreComponents do
   def input(%{type: "select"} = assigns) do
     ~H"""
     <div>
-      <.label for={@id}>{@label}</.label>
+      <.label :if={@label} for={@id}>{@label}</.label>
       <select
         id={@id}
         name={@name}
-        class="mt-2 block w-full rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 dark:text-slate-100 shadow-sm focus:border-slate-400 focus:ring-0 sm:text-sm"
+        class={[control_class(@errors), !@multiple && "h-9 py-0", @label && "mt-2"]}
         multiple={@multiple}
         {@rest}
       >
@@ -348,15 +348,11 @@ defmodule AshAdmin.CoreComponents do
   def input(%{type: "textarea"} = assigns) do
     ~H"""
     <div>
-      <.label for={@id}>{@label}</.label>
+      <.label :if={@label} for={@id}>{@label}</.label>
       <textarea
         id={@id}
         name={@name}
-        class={[
-          "mt-2 block w-full rounded-lg text-zinc-900 dark:text-slate-100 dark:bg-slate-800 focus:ring-0 sm:text-sm sm:leading-6 min-h-[6rem]",
-          @errors == [] && "border-zinc-300 dark:border-slate-600 focus:border-zinc-400",
-          @errors != [] && "border-rose-400 focus:border-rose-400"
-        ]}
+        class={[control_class(@errors), "min-h-[6rem]", @label && "mt-2"]}
         {@rest}
       ><%= Phoenix.HTML.Form.normalize_value("textarea", @value) %></textarea>
       <.error :for={msg <- @errors}>{msg}</.error>
@@ -368,22 +364,115 @@ defmodule AshAdmin.CoreComponents do
   def input(assigns) do
     ~H"""
     <div>
-      <.label for={@id}>{@label}</.label>
+      <.label :if={@label} for={@id}>{@label}</.label>
       <input
         type={@type}
         name={@name}
         id={@id}
         value={Phoenix.HTML.Form.normalize_value(@type, @value)}
-        class={[
-          "mt-2 block w-full rounded-lg text-zinc-900 dark:text-slate-100 dark:bg-slate-800 focus:ring-0 sm:text-sm sm:leading-6",
-          @errors == [] && "border-zinc-300 dark:border-slate-600 focus:border-zinc-400",
-          @errors != [] && "border-rose-400 focus:border-rose-400"
-        ]}
+        class={[control_class(@errors), "h-9", @label && "mt-2"]}
         {@rest}
       />
       <.error :for={msg <- @errors}>{msg}</.error>
     </div>
     """
+  end
+
+  @doc "An input for a date, or a date and time, that opens a calendar in the admin's own style."
+  attr :id, :string, required: true
+  attr :type, :string, required: true, values: ~w(date datetime-local)
+  attr :rest, :global, include: ~w(name value step)
+
+  def date_input(assigns) do
+    ~H"""
+    <div id={"#{@id}-picker"} phx-hook="DatePicker" class="relative">
+      <.input id={@id} type={@type} {@rest} />
+      <button
+        type="button"
+        popovertarget={"#{@id}-calendar"}
+        aria-label="Open calendar"
+        class="date-picker-button absolute inset-y-0 right-0 w-9 items-center justify-center rounded-md text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400"
+      >
+        <.icon name="hero-calendar-days-mini" class="h-4 w-4" />
+      </button>
+      <div
+        id={"#{@id}-calendar"}
+        popover
+        phx-update="ignore"
+        role="dialog"
+        aria-label="Calendar"
+        class={[menu_class(), "w-72 p-3"]}
+      />
+    </div>
+    """
+  end
+
+  @doc """
+  The look of a button or a link that acts as one: `:primary`, `:secondary`, `:ghost` or `:danger`.
+  """
+  def button_class(variant) do
+    [
+      "inline-flex items-center justify-center gap-1.5 h-8 px-3 text-sm font-medium rounded-md whitespace-nowrap",
+      "focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400",
+      case variant do
+        :primary ->
+          "bg-slate-800 hover:bg-slate-700 dark:bg-slate-200 dark:hover:bg-slate-300 text-white dark:text-slate-900"
+
+        :secondary ->
+          "border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+
+        :ghost ->
+          "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+
+        :danger ->
+          "bg-rose-600 hover:bg-rose-700 text-white"
+      end
+    ]
+  end
+
+  @doc "The look of a box that holds a table, a record or a form."
+  def card_class do
+    "shadow-sm ring-1 ring-slate-200 dark:ring-slate-800 rounded-lg bg-white dark:bg-slate-900"
+  end
+
+  @doc "The look of a menu that floats over the page."
+  def menu_class do
+    "table-menu m-0 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-xl shadow-slate-900/10 dark:shadow-black/40"
+  end
+
+  @doc "Keeps a menu of any length on the screen: the list scrolls inside it."
+  def menu_scroll_class do
+    "max-h-[min(20rem,calc(100dvh-4rem))] overflow-y-auto overscroll-contain"
+  end
+
+  @doc "The look of a link or a button in such a menu: the default, or `:danger`."
+  def menu_item_class(variant \\ :default) do
+    [
+      "flex w-full items-center gap-2.5 px-2 py-1.5 text-sm rounded-md",
+      if(variant == :danger,
+        do: "text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10",
+        else: "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
+      )
+    ]
+  end
+
+  @doc "The look of a checkbox."
+  def check_class do
+    "table-choice h-4 w-4 shrink-0 rounded cursor-pointer border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 text-slate-800 focus:ring-0 focus:ring-offset-0 focus-visible:ring-2 focus-visible:ring-slate-400/50"
+  end
+
+  @doc "The look of a text input or a select."
+  def control_class(errors \\ []) do
+    [
+      "block w-full rounded-md text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100",
+      "placeholder:text-slate-500 dark:placeholder:text-slate-400 disabled:opacity-60",
+      "focus:ring-2 focus:ring-slate-400/40",
+      if(errors == [],
+        do:
+          "border-slate-300 dark:border-slate-700 focus:border-slate-400 dark:focus:border-slate-500",
+        else: "border-rose-500 focus:border-rose-500"
+      )
+    ]
   end
 
   @doc """

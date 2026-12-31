@@ -4,17 +4,20 @@
 // SPDX-License-Identifier: MIT
 
 import topbar from "../vendor/topbar";
+import { DataTable } from "./data_table";
+import { DatePicker } from "./date_picker";
+import { listenForHoverLists } from "./hover_list";
 // vendored Sortable.js for drag-and-drop reordering of primitive array fields
 import Sortable from "../vendor/sortable";
 // Cinder's colocated hooks, such as the filters' Cinder.FilterManager.PartialInputs.
 // `mix compile` extracts them into _build, which esbuild's NODE_PATH includes.
 import { hooks as cinderHooks } from "phoenix-colocated/cinder";
 import {
-  EditorView, keymap, lineNumbers, highlightActiveLineGutter,
+  EditorView, ViewPlugin, keymap, lineNumbers, highlightActiveLineGutter,
   highlightSpecialChars, drawSelection, dropCursor, rectangularSelection,
   crosshairCursor, highlightActiveLine
 } from "@codemirror/view";
-import { EditorState } from "@codemirror/state";
+import { Compartment, EditorState } from "@codemirror/state";
 import {
   syntaxHighlighting, defaultHighlightStyle, indentOnInput,
   bracketMatching, foldGutter, foldKeymap
@@ -65,12 +68,21 @@ let csrfToken = document
 let Hooks = { ...cinderHooks };
 const editors = {};
 
-function isDarkMode() {
-  return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+const editorTheme = new Compartment();
+
+function currentEditorTheme() {
+  return document.documentElement.classList.contains("dark") ? oneDark : [];
 }
 
+// Follows the theme when it is switched while the editor is open
+const editorThemeUpdates = ViewPlugin.define((view) => {
+  const update = () => view.dispatch({ effects: editorTheme.reconfigure(currentEditorTheme()) });
+  window.addEventListener("ash_admin:theme_changed", update);
+  return { destroy: () => window.removeEventListener("ash_admin:theme_changed", update) };
+});
+
 function darkThemeExtension() {
-  return isDarkMode() ? oneDark : [];
+  return [editorTheme.of(currentEditorTheme()), editorThemeUpdates];
 }
 
 function getCspNonce() {
@@ -83,11 +95,41 @@ function cspNonceExtension() {
   return nonce ? EditorView.cspNonce.of(nonce) : [];
 }
 
+// Runs before LiveView's own click handling, so copying an id does not also open its row
+window.addEventListener("click", (event) => {
+  const copy = event.target.closest?.("[data-copy]");
+  if (!copy) return;
+  event.stopPropagation();
+  navigator.clipboard?.writeText(copy.dataset.copy).then(() => {
+    copy.toggleAttribute("data-copied", true);
+    setTimeout(() => copy.removeAttribute("data-copied"), 1500);
+  });
+}, true);
+
+listenForHoverLists();
+
+Hooks.DataTable = DataTable;
+Hooks.DatePicker = DatePicker;
+
+// The value of a JSON text. The server can send it encoded twice after an edit.
+function parseJson(text) {
+  const value = JSON.parse(text);
+  return typeof value === "string" ? parseJson(value) : value;
+}
+
+function indentJson(text) {
+  try {
+    return JSON.stringify(parseJson(text), null, 2);
+  } catch (_e) {
+    return text;
+  }
+}
+
 Hooks.JsonEditor = {
   mounted() {
     const inputId = this.el.getAttribute("data-input-id");
     const target = document.getElementById(inputId);
-    const initialValue = target.value || "{}";
+    const initialValue = indentJson(target.value || "{}");
 
     this.view = new EditorView({
       doc: initialValue,
@@ -137,9 +179,9 @@ Hooks.JsonEditorSource = {
       }
       const newValue = this.el.value;
       const currentValue = entry.view.state.doc.toString();
-      if (currentValue !== newValue) {
+      if (indentJson(currentValue) !== indentJson(newValue)) {
         entry.view.dispatch({
-          changes: { from: 0, to: entry.view.state.doc.length, insert: newValue },
+          changes: { from: 0, to: entry.view.state.doc.length, insert: indentJson(newValue) },
         });
       }
     } catch (_e) { }
@@ -329,6 +371,33 @@ Hooks.Tenant = {
   },
 };
 
+// The script in the page's head applies the theme, this is where it is chosen. The page has a
+// switch in both of its sidebars.
+Hooks.ThemeSwitch = {
+  mounted() {
+    this.showChosen = () => {
+      let theme = null;
+      try {
+        theme = localStorage.getItem("ash_admin_theme");
+      } catch (_e) { }
+      this.el.querySelector(`input[value="${theme === "light" || theme === "dark" ? theme : "system"}"]`).checked = true;
+    };
+    this.showChosen();
+    window.addEventListener("ash_admin:theme_changed", this.showChosen);
+
+    this.el.addEventListener("change", (e) => {
+      try {
+        if (e.target.value === "system") localStorage.removeItem("ash_admin_theme");
+        else localStorage.setItem("ash_admin_theme", e.target.value);
+      } catch (_e) { }
+      window.dispatchEvent(new Event("ash_admin:theme_chosen"));
+    });
+  },
+  destroyed() {
+    window.removeEventListener("ash_admin:theme_changed", this.showChosen);
+  },
+};
+
 Hooks.PositionAbove = {
   mounted() { this.position(); },
   updated() { this.position(); },
@@ -464,8 +533,39 @@ let params = () => {
     actor_authorizing: getCookie("actor_authorizing"),
     actor_paused: getCookie("actor_paused"),
     sidebar_collapsed: getCookie("sidebar_collapsed"),
+    hidden_columns: getHiddenColumns(),
+    version: document.querySelector("meta[name=ash-admin-version]")?.content,
   };
 };
+
+// The table columns hidden in this browser, by resource. Storage can be blocked or hold
+// something else, which leaves every column shown.
+function getHiddenColumns() {
+  try {
+    return JSON.parse(localStorage.getItem("ash_admin_hidden_columns")) || {};
+  } catch (_e) {
+    return {};
+  }
+}
+
+window.addEventListener("phx:hidden_columns", (e) => {
+  const hidden = getHiddenColumns();
+  if (e.detail.columns.length) hidden[e.detail.resource] = e.detail.columns;
+  else delete hidden[e.detail.resource];
+  try {
+    localStorage.setItem("ash_admin_hidden_columns", JSON.stringify(hidden));
+  } catch (_e) { }
+});
+
+// Not on a form, where it would lose what was typed. Once per version, since servers can run
+// different ones during a rollout.
+window.addEventListener("phx:ash_admin_outdated", (e) => {
+  try {
+    if (document.getElementById("form") || sessionStorage.getItem("ash_admin_version") === e.detail.version) return;
+    sessionStorage.setItem("ash_admin_version", e.detail.version);
+    window.location.reload();
+  } catch (_e) { }
+});
 
 // Remember whether the desktop sidebar is hidden across navigation and reloads.
 window.addEventListener("phx:sidebar_collapsed", (e) => {

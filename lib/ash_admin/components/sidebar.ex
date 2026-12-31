@@ -110,19 +110,32 @@ defmodule AshAdmin.Components.Sidebar do
             >
               {group_label(group, group_index, group_labels)}
             </div>
-            <.link
+            <div
               :for={item <- group}
-              navigate={item.to}
               class={[
-                "block px-3 py-1.5 text-sm rounded-md transition-colors",
-                if(item.active,
+                "flex items-center rounded-md transition-colors",
+                if(item.active || item[:history][:active],
                   do: "bg-slate-700 text-white font-medium",
                   else: "text-slate-400 hover:text-white hover:bg-slate-800"
                 )
               ]}
             >
-              {item.text}
-            </.link>
+              <.link navigate={item.to} class="flex-1 min-w-0 truncate px-3 py-1.5 text-sm">
+                {item.text}
+              </.link>
+              <.link
+                :if={history = item[:history]}
+                navigate={history.to}
+                title={"History of #{item.text}"}
+                aria-label={"History of #{item.text}"}
+                class={[
+                  "p-1.5 mr-1 rounded hover:text-white hover:bg-slate-600",
+                  if(history.active, do: "text-white bg-slate-600", else: "text-slate-500")
+                ]}
+              >
+                <AshAdmin.CoreComponents.icon name="hero-clock-mini" class="h-4 w-4 block" />
+              </.link>
+            </div>
           </div>
         </div>
       </div>
@@ -181,9 +194,10 @@ defmodule AshAdmin.Components.Sidebar do
         </div>
       </div>
 
-      <%!-- Authorizing --%>
-      <div :if={@actor_controls && @actor_resources != []} class="flex items-center gap-2">
+      <%!-- Authorizing and theme --%>
+      <div class="flex items-center justify-between gap-2">
         <button
+          :if={@actor_controls && @actor_resources != []}
           type="button"
           phx-click="toggle_authorizing"
           class="flex items-center gap-2 text-sm"
@@ -196,6 +210,7 @@ defmodule AshAdmin.Components.Sidebar do
             {if @authorizing, do: "Auth enforced", else: "Auth bypassed"}
           </span>
         </button>
+        <.theme_switch variant={@variant} />
       </div>
 
       <%!-- Tenant --%>
@@ -210,6 +225,38 @@ defmodule AshAdmin.Components.Sidebar do
         </div>
         {render_tenant(assigns)}
       </div>
+    </div>
+    """
+  end
+
+  # The choice is kept in the browser, so the server leaves the inputs alone.
+  defp theme_switch(assigns) do
+    ~H"""
+    <div
+      id={"theme-switch-#{@variant}"}
+      phx-hook="ThemeSwitch"
+      phx-update="ignore"
+      role="radiogroup"
+      aria-label="Theme"
+      class="ml-auto flex gap-0.5 rounded-full bg-slate-800 p-0.5"
+    >
+      <label
+        :for={
+          {theme, label, icon} <- [
+            {"system", "System", "hero-computer-desktop-mini"},
+            {"light", "Light", "hero-sun-mini"},
+            {"dark", "Dark", "hero-moon-mini"}
+          ]
+        }
+        title={label}
+        class="cursor-pointer"
+      >
+        <input type="radio" name={"theme-#{@variant}"} value={theme} class="peer sr-only" />
+        <span class="flex h-6 w-7 items-center justify-center rounded-full text-slate-400 hover:text-white peer-checked:bg-slate-600 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-slate-400">
+          <AshAdmin.CoreComponents.icon name={icon} class="h-3.5 w-3.5" />
+          <span class="sr-only">{label}</span>
+        </span>
+      </label>
     </div>
     """
   end

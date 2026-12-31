@@ -18,7 +18,7 @@ defmodule AshAdmin.Components.PageHeader do
 
   def page_header(assigns) do
     ~H"""
-    <header class="sticky top-0 z-20 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700/50 px-4 h-14 flex items-center gap-3">
+    <header class="sticky top-0 z-20 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700/50 px-4 h-14 flex items-center gap-2 sm:gap-3">
       <%!-- Mobile hamburger --%>
       <button
         type="button"
@@ -58,7 +58,7 @@ defmodule AshAdmin.Components.PageHeader do
       </h1>
 
       <%!-- Read action switcher --%>
-      <div :if={@resource} class="flex items-center gap-1 ml-2">
+      <div :if={@resource} class="flex items-center sm:gap-1 sm:ml-2">
         {read_action_switcher(assigns)}
         {generic_actions_dropdown(assigns)}
       </div>
@@ -120,7 +120,10 @@ defmodule AshAdmin.Components.PageHeader do
           </button>
           <div
             id="read-actions-dropdown"
-            class="hidden absolute left-0 top-full mt-1 w-48 bg-white dark:bg-slate-800 rounded-md shadow-lg ring-1 ring-slate-200 dark:ring-slate-700 py-1 z-30"
+            class={[
+              "hidden absolute left-0 top-full mt-1 w-48 bg-white dark:bg-slate-800 rounded-md shadow-lg ring-1 ring-slate-200 dark:ring-slate-700 py-1 z-30",
+              AshAdmin.CoreComponents.menu_scroll_class()
+            ]}
             phx-click-away={JS.hide(to: "#read-actions-dropdown")}
           >
             <.link
@@ -164,7 +167,10 @@ defmodule AshAdmin.Components.PageHeader do
       </button>
       <div
         id="generic-actions-dropdown"
-        class="hidden absolute left-0 top-full mt-1 w-48 bg-white dark:bg-slate-800 rounded-md shadow-lg ring-1 ring-slate-200 dark:ring-slate-700 py-1 z-30"
+        class={[
+          "hidden absolute left-0 top-full mt-1 w-48 bg-white dark:bg-slate-800 rounded-md shadow-lg ring-1 ring-slate-200 dark:ring-slate-700 py-1 z-30",
+          AshAdmin.CoreComponents.menu_scroll_class()
+        ]}
         phx-click-away={JS.hide(to: "#generic-actions-dropdown")}
       >
         <.link
@@ -198,7 +204,8 @@ defmodule AshAdmin.Components.PageHeader do
           navigate={"#{@prefix}?domain=#{AshAdmin.Domain.name(@domain)}&resource=#{AshAdmin.Resource.name(@resource)}&action_type=create&action=#{@single.name}&table=#{@table}"}
           class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md bg-slate-800 hover:bg-slate-700 dark:bg-slate-200 dark:hover:bg-slate-300 text-white dark:text-slate-900 transition-colors"
         >
-          <AshAdmin.CoreComponents.icon name="hero-plus-mini" class="h-4 w-4" /> New
+          <AshAdmin.CoreComponents.icon name="hero-plus-mini" class="h-4 w-4" />
+          <span class="sr-only sm:not-sr-only">New</span>
         </.link>
         """
 
@@ -212,12 +219,16 @@ defmodule AshAdmin.Components.PageHeader do
             phx-click={JS.toggle(to: "#create-actions-dropdown")}
             class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md bg-slate-800 hover:bg-slate-700 dark:bg-slate-200 dark:hover:bg-slate-300 text-white dark:text-slate-900 transition-colors"
           >
-            <AshAdmin.CoreComponents.icon name="hero-plus-mini" class="h-4 w-4" /> New
+            <AshAdmin.CoreComponents.icon name="hero-plus-mini" class="h-4 w-4" />
+            <span class="sr-only sm:not-sr-only">New</span>
             <AshAdmin.CoreComponents.icon name="hero-chevron-down-mini" class="h-4 w-4" />
           </button>
           <div
             id="create-actions-dropdown"
-            class="hidden absolute right-0 top-full mt-1 w-48 bg-white dark:bg-slate-800 rounded-md shadow-lg ring-1 ring-slate-200 dark:ring-slate-700 py-1 z-30"
+            class={[
+              "hidden absolute right-0 top-full mt-1 w-48 bg-white dark:bg-slate-800 rounded-md shadow-lg ring-1 ring-slate-200 dark:ring-slate-700 py-1 z-30",
+              AshAdmin.CoreComponents.menu_scroll_class()
+            ]}
             phx-click-away={JS.hide(to: "#create-actions-dropdown")}
           >
             <.link

@@ -32,6 +32,7 @@ defmodule AshAdmin.Components.Resource do
   attr :prefix, :any, default: nil
   attr :action_type, :atom
   attr :polymorphic_actions, :any
+  attr :saved_hidden_columns, :map, default: %{}
 
   def render(assigns) do
     ~H"""
@@ -133,6 +134,7 @@ defmodule AshAdmin.Components.Resource do
           url_path={@url_path}
           params={@params}
           id={data_table_id(@resource)}
+          saved_hidden_columns={@saved_hidden_columns}
           authorizing={@authorizing}
           table={@table}
           tables={@tables}

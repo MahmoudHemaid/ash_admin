@@ -91,6 +91,7 @@ if config_env() == :test do
       AshAdmin.Test.Domain,
       AshAdmin.Test.ManyToManyDomain,
       AshAdmin.Test.RelationshipFieldsDomain,
-      AshAdmin.Test.TenantDomain
+      AshAdmin.Test.TenantDomain,
+      AshAdmin.Test.ArticleDomain
     ]
 end

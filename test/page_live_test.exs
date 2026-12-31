@@ -103,6 +103,17 @@ defmodule AshAdmin.Test.PageLiveTest do
     end
   end
 
+  test "offers the system, light and dark theme, and leaves the choice to the browser" do
+    {:ok, view, _html} = live(build_conn(), "/api/admin")
+
+    for sidebar <- ~w(desktop mobile), theme <- ~w(system light dark) do
+      assert has_element?(
+               view,
+               "#theme-switch-#{sidebar}[phx-update=ignore] input[type=radio][value=#{theme}]"
+             )
+    end
+  end
+
   test "generates a fresh per-request csp nonce (never the old published constant)" do
     html =
       build_conn()
@@ -136,7 +147,7 @@ defmodule AshAdmin.Test.PageLiveTest do
       |> get("/api/admin")
       |> html_response(200)
 
-    [_, script] = Regex.run(~r{<script nonce="[^"]+">(.*)</script>}s, html)
+    [_, script] = Regex.run(~r{</body>\s*<script nonce="[^"]+">(.*)</script>}s, html)
 
     refute script =~ ~r{</(head|body)}i
   end
@@ -174,7 +185,7 @@ defmodule AshAdmin.Test.PageLiveTest do
       %{post: post}
     end
 
-    test "clicking the key on the show page sets the record as the actor", %{
+    test "the menu on the show page sets the record as the actor", %{
       conn: conn,
       post: post
     } do
@@ -187,7 +198,7 @@ defmodule AshAdmin.Test.PageLiveTest do
         )
 
       view
-      |> element("button[phx-click=set_actor]")
+      |> element("#record-actions button", "Set as actor")
       |> render_click()
 
       domain_name = AshAdmin.Domain.name(AshAdmin.Test.Domain)
@@ -282,7 +293,7 @@ defmodule AshAdmin.Test.PageLiveTest do
           "/api/custom-actor/admin?domain=Domain&resource=Post&action_type=read&primary_key=#{pkey}"
         )
 
-      refute has_element?(view, "[phx-click=set_actor]")
+      refute has_element?(view, "#record-actions button", "Set as actor")
     end
 
     test "authorization is still enforced without any toggling", %{conn: conn, link: link} do

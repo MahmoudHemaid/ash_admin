@@ -61,12 +61,37 @@ defmodule AshAdmin.Test.Components.Resource.ShowRelationshipFieldsTest do
     refute html =~ "978-0"
   end
 
+  test "a row of a has_many relationship opens its record", %{view: view} do
+    load(view, :books)
+
+    assert {:error, {:live_redirect, %{to: path}}} =
+             view |> element("tbody tr", "Notes") |> render_click()
+
+    assert path =~ "resource=RelationshipFieldsBook"
+    assert path =~ "action_type=read"
+  end
+
   test "a belongs_to relationship only shows the configured fields", %{view: view} do
     html = render(view)
 
     assert html =~ "Favorite"
     refute html =~ "Isbn"
     refute html =~ "978-1"
+  end
+
+  test "a belongs_to relationship links to the page of its record", %{view: view} do
+    assert has_element?(
+             view,
+             "a[href*='resource=RelationshipFieldsBook&'][href*='primary_key=']",
+             "Open"
+           )
+  end
+
+  test "a has_many relationship without records says so" do
+    author = Ash.create!(RelationshipFieldsAuthor, %{name: "Grace"})
+    {:ok, view, _html} = live(build_conn(), show_path(author))
+
+    assert load(view, :books) =~ "No records yet."
   end
 
   test "a relationship without configuration shows every attribute", %{view: view} do

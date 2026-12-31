@@ -7,8 +7,13 @@ defmodule AshAdmin.Components.Resource.Form do
   @moduledoc false
   use Phoenix.LiveComponent
 
+  alias AshAdmin.Components.Resource.Helpers.DatetimeInput
+
   import AshAdmin.Helpers
   import AshAdmin.CoreComponents
+
+  alias AshAdmin.Components.Resource.Helpers.CompactValue
+  alias AshAdmin.Components.Resource.Show
 
   attr :resource, :any, required: true
   attr :domain, :any, required: true
@@ -61,23 +66,47 @@ defmodule AshAdmin.Components.Resource.Form do
 
   def render(assigns) do
     ~H"""
-    <div class="md:pt-10 sm:mt-0">
-      <div class="mt-5 md:mx-16 md:mt-10">
-        {render_form(assigns)}
-      </div>
+    <div class="max-w-6xl px-4 md:px-6 py-4 md:py-6 space-y-4">
+      <.link
+        navigate={back_path(assigns)}
+        class="inline-flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
+      >
+        <.icon name="hero-arrow-left" class="h-4 w-4" /> Back to {back_label(assigns)}
+      </.link>
 
-      <div :if={@type != :create} class="mt-5 md:mx-16 md:mt-10">
-        {AshAdmin.Components.Resource.Show.render_show(
-          assigns,
-          @record,
-          @resource,
-          "Original Record",
-          false
-        )}
-      </div>
+      {render_form(assigns)}
+
+      <details :if={@type != :create} open={@type == :destroy} class="group">
+        <summary class="inline-flex items-center gap-1.5 mb-3 cursor-pointer list-none text-sm text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100">
+          <.icon name="hero-chevron-right" class="h-4 w-4 transition-transform group-open:rotate-90" />
+          Original record
+        </summary>
+        {Show.render_show(assigns, @record, @resource, nil, false)}
+      </details>
     </div>
     """
   end
+
+  # The record being changed, or the list for a new one
+  defp back_path(assigns) do
+    record_params =
+      if assigns.type != :create && AshAdmin.Resource.show_action(assigns.resource),
+        do: [primary_key: encode_primary_key(assigns.record)],
+        else: []
+
+    admin_path(
+      assigns.prefix,
+      [
+        domain: AshAdmin.Domain.name(assigns.domain),
+        resource: AshAdmin.Resource.name(assigns.resource),
+        action_type: "read",
+        table: assigns.table
+      ] ++ record_params
+    )
+  end
+
+  defp back_label(%{type: :create, resource: resource}), do: AshAdmin.Resource.name(resource)
+  defp back_label(%{record: record, resource: resource}), do: Show.record_title(record, resource)
 
   defp has_forbidden_error?(form) do
     form
@@ -97,7 +126,7 @@ defmodule AshAdmin.Components.Resource.Form do
             {nil, message}
 
           items ->
-            {Enum.join(items, "."), message}
+            {Enum.map_join(items, " › ", &to_name/1), message}
         end
       end)
     end)
@@ -105,91 +134,111 @@ defmodule AshAdmin.Components.Resource.Form do
 
   defp render_form(assigns) do
     ~H"""
-    <div class="shadow-sm ring-1 ring-slate-200 dark:ring-slate-700 overflow-hidden sm:rounded-md bg-white dark:bg-slate-900">
+    <div class={card_class()}>
+      <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-slate-200 dark:border-slate-800">
+        <h2 class="min-w-0 truncate text-base font-semibold text-slate-900 dark:text-slate-100">
+          {to_name(@action.name)} {back_label(assigns)}
+        </h2>
+        <div class="flex items-center gap-3">
+          <AshAdmin.Components.Resource.SelectTable.table
+            resource={@resource}
+            action={@action}
+            on_change="change_table"
+            polymorphic_actions={@polymorphic_actions}
+            target={@myself}
+            table={@table}
+            tables={@tables}
+          />
+          <.form
+            :let={form}
+            :if={Enum.count(actions(@resource, @type)) > 1}
+            as={:action}
+            for={to_form(%{}, as: :action)}
+            phx-change="change_action"
+            phx-target={@myself}
+            id="_action_form"
+            class="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400"
+          >
+            <label for={form[:action].id}>Action</label>
+            <.input
+              type="select"
+              field={form[:action]}
+              options={actions(@resource, @type)}
+              value={to_string(@action.name)}
+            />
+          </.form>
+        </div>
+      </div>
       <div
-        :if={@form.source.submitted_once? && has_forbidden_error?(@form.source)}
-        class="mx-4 mt-4 p-3 bg-rose-50 dark:bg-rose-900/20 border border-rose-300 dark:border-rose-700 rounded-md"
+        :if={@form.source.submitted_once? && all_errors(@form) != []}
+        role="alert"
+        class="mx-4 mt-4 px-3 py-2 text-sm rounded-md border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300"
       >
-        <p class="text-rose-800 dark:text-rose-300 font-medium">
+        <p :if={has_forbidden_error?(@form.source)} class="font-medium">
           You are not authorized to perform this action.
         </p>
-      </div>
-      <div :if={@form.source.submitted_once?} class="ml-4 mt-4 text-rose-600 dark:text-rose-400">
-        <ul>
+        <ul class="space-y-1">
           <li :for={{field, message} <- all_errors(@form)}>
-            <span :if={field}>
-              {field}:
-            </span>
-            <span>
-              {message}
-            </span>
+            <span :if={field} class="font-medium">{field}:</span> {message}
           </li>
         </ul>
       </div>
-      <h1 class="text-lg mt-2 ml-4">
-        {String.capitalize(to_string(@action.type))} {AshAdmin.Resource.name(@resource)}
-      </h1>
-      <div class="flex justify-between col-span-6 mr-4 mt-2 overflow-auto px-4">
-        <AshAdmin.Components.Resource.SelectTable.table
-          resource={@resource}
-          action={@action}
-          on_change="change_table"
-          polymorphic_actions={@polymorphic_actions}
-          target={@myself}
-          table={@table}
-          tables={@tables}
-        />
-        <.form
-          :let={form}
-          :if={Enum.count(actions(@resource, @type)) > 1}
-          as={:action}
-          for={to_form(%{}, as: :action)}
-          phx-change="change_action"
-          phx-target={@myself}
-          id="_action_form"
+      <.form
+        :let={form}
+        for={@form}
+        phx-change="validate"
+        phx-submit="save"
+        phx-target={@myself}
+        autocomplete={false}
+        id="form"
+      >
+        <.hidden_inputs form={form} />
+        {render_attributes(assigns, @resource, @action, form)}
+        <p
+          :if={@action.accept in [nil, []] && @action.arguments == []}
+          class="px-4 py-3 text-sm text-slate-600 dark:text-slate-400"
         >
-          <label for="action">Action</label>
-          <.input
-            type="select"
-            field={form[:action]}
-            options={actions(@resource, @type)}
-            value={to_string(@action.name)}
-          />
-        </.form>
-      </div>
-      <div class="px-4 py-5 sm:p-6">
-        <.form
-          :let={form}
-          for={@form}
-          phx-change="validate"
-          phx-submit="save"
-          phx-target={@myself}
-          autocomplete={false}
-          id="form"
-        >
-          <.input
-            :for={kv <- form.hidden}
-            name={form.name <> "[#{elem(kv, 0)}]"}
-            value={elem(kv, 1)}
-            type="hidden"
-          />
-          {render_attributes(assigns, @resource, @action, form)}
-          <div class="px-4 py-3 text-right sm:px-6">
-            <button
-              type="submit"
-              class="inline-flex justify-center py-2 px-4 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-slate-800 hover:bg-slate-700 dark:bg-slate-200 dark:hover:bg-slate-300 dark:text-slate-900 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-slate-500"
-            >
-              {save_button_text(@type)}
-            </button>
-          </div>
-        </.form>
-      </div>
+          There is nothing to fill in. This runs as soon as you confirm.
+        </p>
+        <%!-- Stays in view, however long the form is --%>
+        <div class="sticky bottom-0 z-10 flex items-center justify-end gap-2 px-4 py-3 rounded-b-lg border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+          <.link
+            navigate={back_path(assigns)}
+            class={button_class(:ghost)}
+          >
+            Cancel
+          </.link>
+          <button
+            type="submit"
+            class={button_class(if @type == :destroy, do: :danger, else: :primary)}
+          >
+            {save_button_text(@action)}
+          </button>
+        </div>
+      </.form>
     </div>
     """
   end
 
-  defp save_button_text(:update), do: "Save"
-  defp save_button_text(type), do: type |> to_string() |> String.capitalize()
+  attr :form, :any, required: true
+
+  # In a box of their own, since the form gets more of them as it is filled in. Beside the fields
+  # they would push those around in the page, which closes an open calendar.
+  defp hidden_inputs(assigns) do
+    ~H"""
+    <div hidden>
+      <.input
+        :for={{name, value} <- @form.hidden}
+        name={"#{@form.name}[#{name}]"}
+        value={value}
+        type="hidden"
+      />
+    </div>
+    """
+  end
+
+  defp save_button_text(%{type: :update, accept: [_ | _]}), do: "Save"
+  defp save_button_text(action), do: to_name(action.name)
 
   def render_attributes(
         assigns,
@@ -207,63 +256,23 @@ defmodule AshAdmin.Components.Resource.Form do
         form: form,
         exactly: exactly,
         skip: skip,
-        enrichments: enrichments
+        enrichments: enrichments,
+        nested: String.contains?(form.name, "[")
       )
 
     ~H"""
-    <% {attributes, flags, bottom_attributes, relationship_args} =
-      attributes(@resource, @action, @exactly) |> apply_enrichments(@enrichments) %>
-    <div class="grid grid-cols-6 gap-6">
-      <div
-        :for={attribute <- Enum.reject(attributes, &(is_nil(@exactly) && &1.name in @skip))}
-        class={
-          classes([
-            "col-span-6",
-            "sm:col-span-full": markdown?(@resource, attribute),
-            "sm:col-span-2": short_text?(@resource, attribute),
-            "sm:col-span-3": !(long_text?(@resource, attribute) || markdown?(@resource, attribute))
-          ])
+    <% {fields, relationship_args} = ordered_fields(@resource, @action, @exactly, @enrichments) %>
+    <div class={if @nested, do: "space-y-4", else: "divide-y divide-slate-100 dark:divide-slate-800"}>
+      <.field
+        :for={attribute <- Enum.reject(fields, &(is_nil(@exactly) && &1.name in @skip))}
+        for={@form.id <> "_#{attribute.name}"}
+        label={
+          if attribute.type == Ash.Type.Boolean, do: to_name(attribute.name), else: to_name(attribute)
         }
+        hint={if attribute.type in [Ash.Type.UtcDatetime, Ash.Type.UtcDatetimeUsec], do: "UTC"}
+        required={Map.get(attribute, :allow_nil?) == false && is_nil(attribute.default)}
+        nested={@nested}
       >
-        <div>
-          <label
-            class="block text-sm font-medium text-slate-700 dark:text-slate-300"
-            for={@form.name <> "[#{attribute.name}]"}
-          >
-            {to_name(attribute)}
-          </label>
-          {render_attribute_input(assigns, attribute, @form)}
-          <.error_tag
-            :for={{error, vars} <- Keyword.get_values(@form.errors || [], attribute.name)}
-            :if={!Ash.Type.embedded_type?(attribute.type)}
-          >
-            {replace_vars(error, vars)}
-          </.error_tag>
-        </div>
-      </div>
-    </div>
-    <div :if={!Enum.empty?(flags)} class="hidden sm:block" aria-hidden="true">
-      <div class="py-5">
-        <div class="border-t border-slate-200 dark:border-slate-700" />
-      </div>
-    </div>
-    <div :if={!Enum.empty?(flags)} class="grid grid-cols-6 gap-6">
-      <div
-        :for={attribute <- flags}
-        class={
-          classes([
-            "col-span-6",
-            "sm:col-span-2": short_text?(@resource, attribute),
-            "sm:col-span-3": !long_text?(@resource, attribute)
-          ])
-        }
-      >
-        <label
-          class="block text-sm font-medium text-slate-700 dark:text-slate-300"
-          for={@form.name <> "[#{attribute.name}]"}
-        >
-          {to_name(attribute.name)}
-        </label>
         {render_attribute_input(assigns, attribute, @form)}
         <.error_tag
           :for={{error, vars} <- Keyword.get_values(@form.errors || [], attribute.name)}
@@ -271,76 +280,83 @@ defmodule AshAdmin.Components.Resource.Form do
         >
           {replace_vars(error, vars)}
         </.error_tag>
-      </div>
-    </div>
-    <div :if={!Enum.empty?(bottom_attributes)} class="hidden sm:block" aria-hidden="true">
-      <div class="py-5">
-        <div class="border-t border-slate-200 dark:border-slate-700" />
-      </div>
-    </div>
-    <div :if={!Enum.empty?(bottom_attributes)} class="grid grid-cols-6 gap-6">
-      <div
-        :for={attribute <- bottom_attributes}
-        class={
-          classes([
-            "col-span-6",
-            "sm:col-span-2": short_text?(@resource, attribute),
-            "sm:col-span-3":
-              !(long_text?(@resource, attribute) || Ash.Type.embedded_type?(attribute.type))
-          ])
-        }
+      </.field>
+      <.field
+        :for={{relationship, argument, opts} <- relationship_args}
+        :if={relationship not in @skip and argument.name not in @skip}
+        for={@form.id <> "_#{argument.name}"}
+        label={to_name(argument.name)}
+        nested={@nested}
       >
-        <label
-          class="block text-sm font-medium text-slate-700 dark:text-slate-300"
-          for={@form.name <> "[#{attribute.name}]"}
-        >
-          {to_name(attribute.name)}
-        </label>
-        {render_attribute_input(assigns, attribute, @form)}
-        <.error_tag
-          :for={{error, vars} <- Keyword.get_values(@form.errors || [], attribute.name)}
-          :if={!Ash.Type.embedded_type?(attribute.type)}
-        >
-          {replace_vars(error, vars)}
-        </.error_tag>
-      </div>
-    </div>
-    <div :for={{relationship, argument, opts} <- relationship_args}>
-      <%= if relationship not in @skip and argument.name not in @skip do %>
         <% rel = Ash.Resource.Info.relationship(@form.source.resource, relationship) %>
-        <% simple_select? = simple_select_relationship?(rel, argument, opts) %>
-        <label
-          class="block text-sm font-medium text-slate-700 dark:text-slate-300"
-          for={@form.name <> "[#{argument.name}]"}
-        >
-          {to_name(argument.name)}
-        </label>
-        <%= if simple_select? do %>
-          {render_relationship_select_input(
-            assigns,
-            rel,
-            @form,
-            argument,
-            opts
-          )}
+        <%= if simple_select_relationship?(rel, argument, opts) do %>
+          {render_relationship_select_input(assigns, rel, @form, argument, opts)}
         <% else %>
-          {render_relationship_input(
-            assigns,
-            rel,
-            @form,
-            argument,
-            opts
-          )}
+          {render_relationship_input(assigns, rel, @form, argument, opts)}
         <% end %>
-      <% end %>
+      </.field>
     </div>
     """
   end
 
+  attr :for, :string, required: true
+  attr :label, :string, required: true
+  attr :hint, :string, default: nil
+  attr :required, :boolean, default: false
+  attr :nested, :boolean, default: false
+  slot :inner_block, required: true
+
+  # A row like the ones on the record page. Nested forms have no room for that and stack instead.
+  defp field(assigns) do
+    ~H"""
+    <div class={
+      if @nested,
+        do: "space-y-2",
+        else: "px-4 py-3 space-y-2 sm:space-y-0 sm:grid sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-4"
+    }>
+      <label
+        for={@for}
+        class={["block text-sm text-slate-600 dark:text-slate-400", !@nested && "sm:pt-2"]}
+      >
+        {@label}
+        <span :if={@required} class="text-rose-600 dark:text-rose-400" title="Required">*</span>
+        <span :if={@hint} class="text-xs text-slate-500">{@hint}</span>
+      </label>
+      <div class="min-w-0 [&:has([data-field-error])_:is(input,select,textarea)]:border-rose-500">
+        {render_slot(@inner_block)}
+      </div>
+    </div>
+    """
+  end
+
+  # In the order the resource declares them. Ids go last, since they are rarely edited.
+  defp ordered_fields(resource, action, exactly, enrichments) do
+    {attributes, flags, bottom_attributes, relationship_args} =
+      resource |> attributes(action, exactly) |> apply_enrichments(enrichments)
+
+    names =
+      Enum.map(Ash.Resource.Info.attributes(resource), & &1.name) ++
+        Enum.map(Map.get(action, :arguments, []), & &1.name)
+
+    fields =
+      Enum.sort_by(attributes ++ flags ++ bottom_attributes, fn field ->
+        {reference_field?(field), Enum.find_index(names, &(&1 == field.name))}
+      end)
+
+    {fields, relationship_args}
+  end
+
+  defp reference_field?(%{primary_key?: true}), do: true
+
+  defp reference_field?(%{type: type, writable?: false}),
+    do: type in [Ash.Type.UtcDatetime, Ash.Type.UtcDatetimeUsec, Ash.Type.DateTime]
+
+  defp reference_field?(field), do: CompactValue.uuid?(field)
+
   @spec error_tag(any()) :: Phoenix.LiveView.Rendered.t()
   def error_tag(assigns) do
     ~H"""
-    <p class="mt-3 flex gap-3 text-sm leading-6 text-rose-600">
+    <p data-field-error class="mt-1.5 text-sm text-rose-600 dark:text-rose-400">
       {render_slot(@inner_block)}
     </p>
     """
@@ -430,22 +446,18 @@ defmodule AshAdmin.Components.Resource.Form do
               </li>
             </ul>
           </div>
-          <.input
-            :for={kv <- inner_form.hidden}
-            :if={@hidden}
-            name={inner_form.name <> "[#{elem(kv, 0)}]"}
-            value={elem(kv, 1)}
-            type="hidden"
-          />
+          <.hidden_inputs :if={@hidden} form={inner_form} />
           <%= if inner_form.source.form_keys[:_join] do %>
             <.inputs_for :let={join_form} field={inner_form[:_join]}>
-              <.input
-                :for={kv <- join_form.hidden}
-                :if={@hidden}
-                name={inner_form.name <> "[#{elem(kv, 0)}]"}
-                value={elem(kv, 1)}
-                type="hidden"
-              />
+              <div hidden>
+                <.input
+                  :for={kv <- join_form.hidden}
+                  :if={@hidden}
+                  name={inner_form.name <> "[#{elem(kv, 0)}]"}
+                  value={elem(kv, 1)}
+                  type="hidden"
+                />
+              </div>
               {render_attributes(
                 assigns,
                 @relationship.through,
@@ -460,17 +472,19 @@ defmodule AshAdmin.Components.Resource.Form do
             <% update_config = inner_form.source.form_keys[:_update] %>
             <% update_resource = update_config[:resource] %>
             <.inputs_for :let={update_form} field={inner_form[:_update]}>
-              <.input
-                :for={kv <- update_form.hidden}
-                :if={@hidden}
-                name={update_form.name <> "[#{elem(kv, 0)}]"}
-                value={
-                  if elem(kv, 0) == :_form_type and update_config[:data],
-                    do: "update",
-                    else: elem(kv, 1)
-                }
-                type="hidden"
-              />
+              <div hidden>
+                <.input
+                  :for={kv <- update_form.hidden}
+                  :if={@hidden}
+                  name={update_form.name <> "[#{elem(kv, 0)}]"}
+                  value={
+                    if elem(kv, 0) == :_form_type and update_config[:data],
+                      do: "update",
+                      else: elem(kv, 1)
+                  }
+                  type="hidden"
+                />
+              </div>
               {render_attributes(
                 assigns,
                 update_resource,
@@ -625,12 +639,7 @@ defmodule AshAdmin.Components.Resource.Form do
     <div :if={!must_load?(@opts) || loaded?(@form.source.source, @relationship.name)}>
       <div :if={@selected_ids != []} class="flex flex-wrap gap-1.5 mb-2">
         <.inputs_for :let={inner_form} field={@form[@argument.name]}>
-          <.input
-            :for={kv <- inner_form.hidden}
-            name={inner_form.name <> "[#{elem(kv, 0)}]"}
-            value={elem(kv, 1)}
-            type="hidden"
-          />
+          <.hidden_inputs form={inner_form} />
           <% pk_value = get_pk_from_inner_form(inner_form, @pk_field) %>
           <% pk_string = pk_value && to_string(pk_value) %>
           <%!-- newly added lookup forms only carry the pk in params, but it must be submitted --%>
@@ -1002,16 +1011,6 @@ defmodule AshAdmin.Components.Resource.Form do
     end
   end
 
-  defp datetime_step(resource, attribute) do
-    case AshAdmin.Resource.field(resource, attribute.name) do
-      %{datetime_step: datetime_step} ->
-        datetime_step
-
-      _ ->
-        "60"
-    end
-  end
-
   defp unwrap_type({:array, type}), do: unwrap_type(type)
   defp unwrap_type(type), do: type
 
@@ -1037,7 +1036,7 @@ defmodule AshAdmin.Components.Resource.Form do
     assigns = assign(assigns, form: form, value: value, name: name, attribute: attribute, id: id)
 
     ~H"""
-    <.input
+    <.date_input
       type="date"
       value={value(@value, @form, @attribute)}
       name={@name || @form.name <> "[#{@attribute.name}]"}
@@ -1054,14 +1053,14 @@ defmodule AshAdmin.Components.Resource.Form do
         value: value,
         name: name,
         attribute: attribute,
-        step: datetime_step(assigns.resource, attribute),
+        step: DatetimeInput.step(assigns.resource, attribute.name),
         id: id
       )
 
     ~H"""
-    <.input
+    <.date_input
       type="datetime-local"
-      value={value(@value, @form, @attribute)}
+      value={@value |> value(@form, @attribute) |> DatetimeInput.value(@step)}
       name={@name || @form.name <> "[#{@attribute.name}]"}
       id={@id || @form.id <> "_#{@attribute.name}"}
       step={@step}
@@ -1255,17 +1254,16 @@ defmodule AshAdmin.Components.Resource.Form do
         <textarea
           id={@id || @form.id <> "_#{@attribute.name}"}
           name={@name || @form.name <> "[#{@attribute.name}]"}
-          class="mt-1 focus:ring-slate-500 focus:border-slate-400 block w-full shadow-sm sm:text-sm border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 rounded-md resize-y"
           phx-hook="MaintainAttrs"
           data-attrs="style"
           placeholder={placeholder(@default)}
+          class={[control_class(), "min-h-[6rem]"]}
         ><%= value(@value, @form, @attribute) %></textarea>
       <% short_text?(@resource, @attribute) -> %>
         <.input
           type={text_input_type(@resource, @attribute)}
           id={@id || @form.id <> "_#{@attribute.name}"}
           value={value(@value, @form, @attribute)}
-          class="mt-1 focus:ring-slate-500 focus:border-slate-400 block w-full shadow-sm sm:text-sm border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 rounded-md"
           name={@name || @form.name <> "[#{@attribute.name}]"}
           placeholder={placeholder(@default)}
         />
@@ -1287,7 +1285,6 @@ defmodule AshAdmin.Components.Resource.Form do
           placeholder={placeholder(@default)}
           id={@id || @form.id <> "_#{@attribute.name}"}
           value={value(@value, @form, @attribute)}
-          class="mt-1 focus:ring-slate-500 focus:border-slate-400 block w-full shadow-sm sm:text-sm border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 rounded-md"
           name={@name || @form.name <> "[#{@attribute.name}]"}
         />
     <% end %>
@@ -1319,7 +1316,6 @@ defmodule AshAdmin.Components.Resource.Form do
       type="number"
       id={@id || @form.id <> "_#{@attribute.name}"}
       value={value(@value, @form, @attribute)}
-      class="mt-1 focus:ring-slate-500 focus:border-slate-400 block w-full shadow-sm sm:text-sm border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 rounded-md"
       name={@name || @form.name <> "[#{@attribute.name}]"}
       placeholder={placeholder(@default)}
     />
@@ -1385,7 +1381,6 @@ defmodule AshAdmin.Components.Resource.Form do
         value={@encoded}
         name={@name || @form.name <> "[#{@attribute.name}]"}
         id={@id || @form.id <> "_#{@attribute.name}"}
-        class="mt-1 focus:ring-slate-500 focus:border-slate-400 block w-full shadow-sm sm:text-sm border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 rounded-md"
       />
     </div>
     """
@@ -1397,7 +1392,6 @@ defmodule AshAdmin.Components.Resource.Form do
         disabled
         value="..."
         name={@name || @form.name <> "[#{@attribute.name}]"}
-        class="mt-1 focus:ring-slate-500 focus:border-slate-400 block w-full shadow-sm sm:text-sm border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 rounded-md"
       />
       """
   end
@@ -1517,7 +1511,7 @@ defmodule AshAdmin.Components.Resource.Form do
       >
         Type
       </label>
-      <div class="w-full">
+      <div class="w-full mt-2 space-y-2">
         <.input
           :if={not (is_nil(@actual_union_value) && map_type?(@actual_union_type))}
           phx-change="union-type-changed"
@@ -1580,12 +1574,7 @@ defmodule AshAdmin.Components.Resource.Form do
                   <.icon name="hero-minus" class="h-3 w-3" /> Remove
                 </button>
               </div>
-              <.input
-                :for={kv <- inner_form.hidden}
-                name={inner_form.name <> "[#{elem(kv, 0)}]"}
-                value={elem(kv, 1)}
-                type="hidden"
-              />
+              <.hidden_inputs form={inner_form} />
               {render_attributes(
                 assigns,
                 inner_form.source.resource,
@@ -1627,12 +1616,7 @@ defmodule AshAdmin.Components.Resource.Form do
                   <.icon name="hero-minus" class="h-3 w-3" /> Remove
                 </button>
               </div>
-              <.input
-                :for={kv <- inner_form.hidden}
-                name={inner_form.name <> "[#{elem(kv, 0)}]"}
-                value={elem(kv, 1)}
-                type="hidden"
-              />
+              <.hidden_inputs form={inner_form} />
               {render_attributes(
                 assigns,
                 inner_form.source.resource,
@@ -1671,12 +1655,7 @@ defmodule AshAdmin.Components.Resource.Form do
                 <.icon name="hero-minus" class="h-3 w-3" /> Remove
               </button>
             </div>
-            <.input
-              :for={kv <- inner_form.hidden}
-              name={inner_form.name <> "[#{elem(kv, 0)}]"}
-              value={elem(kv, 1)}
-              type="hidden"
-            />
+            <.hidden_inputs form={inner_form} />
             {render_attributes(
               assigns,
               inner_form.source.resource,
@@ -1704,12 +1683,7 @@ defmodule AshAdmin.Components.Resource.Form do
                   <.icon name="hero-minus" class="h-3 w-3" /> Remove
                 </button>
               </div>
-              <.input
-                :for={kv <- inner_form.hidden}
-                name={inner_form.name <> "[#{elem(kv, 0)}]"}
-                value={elem(kv, 1)}
-                type="hidden"
-              />
+              <.hidden_inputs form={inner_form} />
               {render_attributes(
                 assigns,
                 inner_form.source.resource,
@@ -1807,18 +1781,9 @@ defmodule AshAdmin.Components.Resource.Form do
           :for={{this_value, index} <- Enum.with_index(@fallback_list)}
           data-sortable="true"
           data-sort-index={index}
-          class="flex items-start gap-2 mt-1"
+          class="flex items-start gap-1 mb-2"
         >
-          <%!-- grip handle only; inputs stay editable outside the drag handle --%>
-          <button
-            type="button"
-            data-sort-handle="true"
-            class="inline-flex items-center mt-1 p-1 text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 cursor-grab active:cursor-grabbing rounded"
-            aria-label="Drag to reorder"
-          >
-            <.icon name="hero-bars-3" class="h-4 w-4" />
-          </button>
-          <div class="flex-1">
+          <div class="flex-1 min-w-0">
             {render_attribute_input(
               assigns,
               %{@attribute | type: @type, constraints: @attribute.constraints[:items] || []},
@@ -1829,6 +1794,15 @@ defmodule AshAdmin.Components.Resource.Form do
               @union_type
             )}
           </div>
+          <%!-- grip handle only; inputs stay editable outside the drag handle --%>
+          <button
+            type="button"
+            data-sort-handle="true"
+            class="inline-flex items-center justify-center h-9 w-7 text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 cursor-grab active:cursor-grabbing"
+            aria-label="Drag to reorder"
+          >
+            <.icon name="hero-bars-3" class="h-4 w-4" />
+          </button>
           <button
             type="button"
             phx-click="remove_value"
@@ -1836,9 +1810,10 @@ defmodule AshAdmin.Components.Resource.Form do
             phx-value-path={@form.name}
             phx-value-field={@attribute.name}
             phx-value-index={index}
-            class="inline-flex items-center gap-1 mt-1 px-2 py-1 text-xs text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/20 rounded"
+            aria-label="Remove item"
+            class="inline-flex items-center justify-center h-9 w-7 rounded-md text-slate-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400"
           >
-            <.icon name="hero-minus" class="h-3 w-3" /> Remove
+            <.icon name="hero-x-mark" class="h-4 w-4" />
           </button>
         </div>
       </div>
@@ -1874,7 +1849,6 @@ defmodule AshAdmin.Components.Resource.Form do
       value={value(@value, @form, @attribute, @attribute.default)}
       name={@name || @form.name <> "[#{@attribute.name}]"}
       id={@id || @form.id <> "_#{@attribute.name}"}
-      class="mt-1 focus:ring-slate-500 focus:border-slate-400 block w-full shadow-sm sm:text-sm border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 rounded-md"
     />
     """
   rescue
@@ -1890,7 +1864,6 @@ defmodule AshAdmin.Components.Resource.Form do
             value={value(@value, @form, @attribute, @attribute.default)}
             name={@name || @form.name <> "[#{@attribute.name}]"}
             id={@id || @form.id <> "_#{@attribute.name}"}
-            class="mt-1 focus:ring-slate-500 focus:border-slate-400 block w-full shadow-sm sm:text-sm border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 rounded-md"
           />
           """
 
@@ -1902,7 +1875,6 @@ defmodule AshAdmin.Components.Resource.Form do
             value="..."
             name={@name || @form.name <> "[#{@attribute.name}]"}
             id={@id || @form.id <> "_#{@attribute.name}"}
-            class="mt-1 focus:ring-slate-500 focus:border-slate-400 block w-full shadow-sm sm:text-sm border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 rounded-md"
           />
           """
       end
@@ -2329,6 +2301,7 @@ defmodule AshAdmin.Components.Resource.Form do
       |> replace_new_union_stubs()
       |> replace_unused()
       |> add_file_uploads(socket.assigns.uploaded_files)
+      |> keep_unchanged_times(form)
 
     case AshPhoenix.Form.submit(form,
            before_submit: before_submit,
@@ -2412,16 +2385,33 @@ defmodule AshAdmin.Components.Resource.Form do
     end)
   end
 
+  # Every form in the form, since records and embeds in it have times of their own
+  defp keep_unchanged_times(params, form) do
+    form.source
+    |> collect_forms_recursively()
+    |> Enum.reduce(params, fn form, params ->
+      case params_path(form.name) do
+        [] -> DatetimeInput.keep_unchanged(params, form)
+        path -> update_nested_params(params, path, &DatetimeInput.keep_unchanged(&1, form))
+      end
+    end)
+  end
+
+  defp update_nested_params(params, path, fun) do
+    if is_map(get_in(params, path)), do: update_in(params, path, fun), else: params
+  end
+
   defp update_params_with_path(params, path, value) do
-    path = String.trim_leading(path, "form")
+    put_in(params, Enum.map(params_path(path), &Access.key(&1, %{})), value)
+  end
 
-    path =
-      path
-      |> String.replace("[", "")
-      |> String.split("]")
-      |> Enum.reject(&(&1 == ""))
-
-    put_in(params, Enum.map(path, &Access.key(&1, %{})), value)
+  # "form[comments][0]" is at ["comments", "0"]
+  defp params_path(name) do
+    name
+    |> String.trim_leading("form")
+    |> String.replace("[", "")
+    |> String.split("]")
+    |> Enum.reject(&(&1 == ""))
   end
 
   defp replace_new_union_stubs(value) when is_list(value) do

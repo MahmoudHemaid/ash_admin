@@ -30,7 +30,7 @@ defmodule AshAdmin.Test.Post do
 
   actions do
     default_accept(:*)
-    defaults([:read, create: :*])
+    defaults([:read, create: :*, update: :*])
 
     create :create_with_photo do
       argument(:photo, :file)

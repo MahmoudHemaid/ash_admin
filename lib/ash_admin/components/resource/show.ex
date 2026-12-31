@@ -9,7 +9,16 @@ defmodule AshAdmin.Components.Resource.Show do
 
   require Logger
 
-  alias AshAdmin.Components.Resource.{Helpers.FormatHelper, SensitiveAttribute, Table}
+  alias AshAdmin.Components.Resource.{
+    Helpers.CompactValue,
+    Helpers.FieldLayout,
+    Helpers.FormatHelper,
+    SensitiveAttribute,
+    Table
+  }
+
+  alias Phoenix.LiveView.JS
+
   import AshAdmin.Helpers
   import AshAdmin.CoreComponents
 
@@ -27,21 +36,33 @@ defmodule AshAdmin.Components.Resource.Show do
 
   def render(assigns) do
     ~H"""
-    <div class="md:pt-10 sm:mt-0">
+    <div class="max-w-6xl px-4 md:px-6 py-4 md:py-6 space-y-4">
+      <.link
+        navigate={
+          admin_path(@prefix,
+            domain: AshAdmin.Domain.name(@domain),
+            resource: AshAdmin.Resource.name(@resource),
+            action_type: "read",
+            table: @table
+          )
+        }
+        class="inline-flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
+      >
+        <.icon name="hero-arrow-left" class="h-4 w-4" /> Back to {AshAdmin.Resource.name(@resource)}
+      </.link>
       <div
         :if={@action_metadata}
         id="action-metadata"
-        class="mt-5 md:mx-16 md:mt-10"
       >
         {render_action_metadata(assigns, @action_metadata)}
       </div>
-      <div class="mt-5 md:mx-16 md:mt-10">
+      <div class="empty:hidden">
         {render_show(assigns, @record, @resource)}
       </div>
-      <div class="mt-5 md:mx-16 md:mt-10">
+      <div class="empty:hidden">
         {render_calculations(assigns, @record, @resource)}
       </div>
-      <div class="mt-5 md:mx-16 md:mt-10">
+      <div class="empty:hidden">
         {render_relationships(assigns, @record, @resource)}
       </div>
     </div>
@@ -57,9 +78,11 @@ defmodule AshAdmin.Components.Resource.Show do
       assign(assigns, metadata_action: action, metadata: metadata, metadata_fields: fields)
 
     ~H"""
-    <div class="shadow-sm ring-1 ring-slate-200 dark:ring-slate-700 overflow-hidden sm:rounded-md bg-white dark:bg-slate-900">
-      <h1 class="pt-2 pl-4 text-lg">{to_name(@metadata_action)}</h1>
-      <div class="px-4 py-5 sm:p-6">
+    <div class={card_class()}>
+      <h2 class="px-4 py-3 text-sm font-semibold border-b border-slate-200 dark:border-slate-800">
+        {to_name(@metadata_action)}
+      </h2>
+      <div class="p-4">
         {render_value(assigns, @metadata, Ash.Type.Map, fields: @metadata_fields)}
       </div>
     </div>
@@ -78,38 +101,18 @@ defmodule AshAdmin.Components.Resource.Show do
       )
 
     ~H"""
-    <div class="shadow-sm ring-1 ring-slate-200 dark:ring-slate-700 overflow-hidden sm:rounded-md bg-white dark:bg-slate-900">
-      <h1 :if={@title} class="pt-2 pl-4 text-lg">{@title}</h1>
-      <button
-        :if={@actor_controls && AshAdmin.Resource.actor?(@resource)}
-        class="float-right pt-4 pr-4"
-        phx-click="set_actor"
-        phx-value-resource={AshAdmin.Resource.name(@resource)}
-        phx-value-domain={AshAdmin.Domain.name(@domain)}
-        phx-value-pkey={encode_primary_key(@record)}
+    <div class={card_class()}>
+      <div
+        :if={@title || @buttons}
+        class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-slate-200 dark:border-slate-800"
       >
-        <.icon name="hero-key" class="h-5 w-5 text-slate-500 dark:text-slate-400" />
-      </button>
-      <div class="px-4 py-5 sm:p-6">
-        <div>
-          {render_attributes(assigns, @record, @resource)}
-          <div :if={@buttons} class="px-4 py-3 text-right sm:px-6">
-            <.link
-              :if={destroy?(@resource)}
-              navigate={
-                admin_path(@prefix,
-                  domain: AshAdmin.Domain.name(@domain),
-                  resource: AshAdmin.Resource.name(@resource),
-                  action_type: "destroy",
-                  table: @table,
-                  primary_key: encode_primary_key(@record)
-                )
-              }
-              class="inline-flex justify-center py-2 px-4 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-slate-800 hover:bg-slate-700 dark:bg-slate-200 dark:hover:bg-slate-300 dark:text-slate-900 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-slate-500"
-            >
-              Destroy
-            </.link>
-
+        <div class="min-w-0">
+          <h2 class="truncate text-base font-semibold text-slate-900 dark:text-slate-100">
+            {@title || record_title(@record, @resource)}
+          </h2>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <%= if @buttons do %>
             <.link
               :if={update?(@resource)}
               navigate={
@@ -121,15 +124,135 @@ defmodule AshAdmin.Components.Resource.Show do
                   primary_key: encode_primary_key(@record)
                 )
               }
-              class="inline-flex justify-center py-2 px-4 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-slate-800 hover:bg-slate-700 dark:bg-slate-200 dark:hover:bg-slate-300 dark:text-slate-900 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-slate-500"
+              class={button_class(:primary)}
             >
-              Update
+              <.icon name="hero-pencil" class="h-4 w-4" /> Update
             </.link>
-          </div>
+            <.more_actions
+              actions={other_actions(@resource)}
+              set_actor={@actor_controls && AshAdmin.Resource.actor?(@resource)}
+              record={@record}
+              resource={@resource}
+              domain={@domain}
+              table={@table}
+              prefix={@prefix}
+            />
+          <% end %>
+        </div>
+      </div>
+      {render_attributes(assigns, @record, @resource)}
+    </div>
+    """
+  end
+
+  # The primary key, then the rest in the order the resource declares them
+  defp show_attributes(resource) do
+    {attributes, flags, bottom_attributes, _} =
+      AshAdmin.Components.Resource.Form.attributes(resource, :show)
+
+    names = resource |> Ash.Resource.Info.attributes() |> Enum.map(& &1.name)
+    order = Enum.uniq(Ash.Resource.Info.primary_key(resource) ++ names)
+
+    Enum.sort_by(attributes ++ flags ++ bottom_attributes, fn attribute ->
+      Enum.find_index(order, &(&1 == attribute.name))
+    end)
+  end
+
+  attr :actions, :list, required: true
+  attr :set_actor, :boolean, required: true
+  attr :record, :any, required: true
+  attr :resource, :any, required: true
+  attr :domain, :any, required: true
+  attr :table, :any, required: true
+  attr :prefix, :any, required: true
+
+  defp more_actions(assigns) do
+    {destroys, updates} = Enum.split_with(assigns.actions, &(&1.type == :destroy))
+    assigns = assign(assigns, updates: updates, destroys: destroys)
+
+    ~H"""
+    <div :if={@set_actor || @actions != []} class="relative">
+      <button
+        type="button"
+        aria-label="More actions"
+        aria-haspopup="true"
+        phx-click={JS.toggle(to: "#record-actions")}
+        class="inline-flex items-center justify-center h-8 w-8 rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+      >
+        <.icon name="hero-ellipsis-horizontal" class="h-5 w-5" />
+      </button>
+      <div
+        id="record-actions"
+        phx-click-away={JS.hide(to: "#record-actions")}
+        phx-window-keydown={JS.hide(to: "#record-actions")}
+        phx-key="Escape"
+        class={[
+          "hidden absolute right-0 top-full z-20 mt-1 w-max min-w-[13rem] max-w-xs p-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-xl shadow-slate-900/10 dark:shadow-black/40",
+          menu_scroll_class()
+        ]}
+      >
+        <.link
+          :for={action <- @updates}
+          navigate={action_path(action, assigns)}
+          class={menu_item_class()}
+        >
+          {to_name(action.name)}
+        </.link>
+        <button
+          :if={@set_actor}
+          type="button"
+          phx-click={JS.push("set_actor") |> JS.hide(to: "#record-actions")}
+          phx-value-resource={AshAdmin.Resource.name(@resource)}
+          phx-value-domain={AshAdmin.Domain.name(@domain)}
+          phx-value-pkey={encode_primary_key(@record)}
+          class={menu_item_class()}
+        >
+          Set as actor
+        </button>
+        <div
+          :if={@destroys != []}
+          class="mt-1.5 pt-1.5 -mx-1.5 px-1.5 border-t border-slate-200 dark:border-slate-700 first:mt-0 first:pt-0 first:border-t-0"
+        >
+          <.link
+            :for={action <- @destroys}
+            navigate={action_path(action, assigns)}
+            class={menu_item_class(:danger)}
+          >
+            {to_name(action.name)}
+          </.link>
         </div>
       </div>
     </div>
     """
+  end
+
+  defp action_path(action, assigns) do
+    admin_path(assigns.prefix,
+      domain: AshAdmin.Domain.name(assigns.domain),
+      resource: AshAdmin.Resource.name(assigns.resource),
+      action_type: action.type,
+      action: action.name,
+      table: assigns.table,
+      primary_key: encode_primary_key(assigns.record)
+    )
+  end
+
+  # All but the update action that the button opens
+  defp other_actions(resource) do
+    updates = AshAdmin.Resource.actions_of_type(resource, :update)
+    default = Enum.find(updates, & &1.primary?) || List.first(updates)
+
+    List.delete(updates, default) ++ AshAdmin.Resource.actions_of_type(resource, :destroy)
+  end
+
+  @doc false
+  def record_title(record, resource) do
+    label_field = AshAdmin.Resource.label_field(resource)
+
+    case label_field && Map.get(record, label_field) do
+      label when is_binary(label) and label != "" -> label
+      _ -> AshAdmin.Resource.name(resource)
+    end
   end
 
   @spec render_calculations(any(), any(), any()) :: Phoenix.LiveView.Rendered.t()
@@ -139,10 +262,10 @@ defmodule AshAdmin.Components.Resource.Show do
     ~H"""
     <div
       :for={{calculation, calculation_form} <- @calculations}
-      class="shadow-sm ring-1 ring-slate-200 dark:ring-slate-700 overflow-hidden sm:rounded-md mb-2 bg-white dark:bg-slate-900"
+      class={[card_class(), "mb-4 last:mb-0"]}
     >
-      <div class="px-4 py-5 mt-2">
-        <div>{to_name(calculation.name)}</div>
+      <div class="p-4 text-sm">
+        <div class="font-semibold">{to_name(calculation.name)}</div>
         <div :if={loaded?(@record, calculation.name)}>
           {render_maybe_sensitive_attribute(
             assigns,
@@ -177,10 +300,10 @@ defmodule AshAdmin.Components.Resource.Show do
             }>
               {inspect(@calculation_errors[calculation.name])}
             </.error>
-            <div class="px-4 py-3 text-right sm:px-6">
+            <div class="pt-3 text-right">
               <button
                 type="submit"
-                class="py-2 px-4 mt-2 bg-slate-800 dark:bg-slate-200 text-white dark:text-slate-900 border-slate-300 dark:border-slate-600 hover:bg-slate-700 dark:hover:bg-slate-300 rounded-md justify-center items-center"
+                class={button_class(:secondary)}
               >
                 Calculate
               </button>
@@ -301,40 +424,71 @@ defmodule AshAdmin.Components.Resource.Show do
     ~H"""
     <div
       :for={relationship <- AshAdmin.Components.Resource.Form.relationships(@resource, :show)}
-      class="shadow-sm ring-1 ring-slate-200 dark:ring-slate-700 overflow-hidden sm:rounded-md mb-2 bg-white dark:bg-slate-900"
+      class={[card_class(), "mb-4 last:mb-0"]}
     >
-      <div class="px-4 py-5 mt-2">
-        <div>
-          {to_name(relationship.name)}
-          <button
-            :if={!loaded?(@record, relationship.name)}
-            phx-click="load"
-            phx-target={@myself}
-            phx-value-relationship={relationship.name}
-            type="button"
-            class="flex py-2 ml-4 px-4 mt-2 bg-slate-800 dark:bg-slate-200 text-white dark:text-slate-900 border-slate-300 dark:border-slate-600 hover:bg-slate-700 dark:hover:bg-slate-300 rounded-md justify-center items-center"
-          >
-            Load
-          </button>
-          <button
-            :if={loaded?(@record, relationship.name) && relationship.cardinality == :many}
-            phx-click="unload"
-            phx-target={@myself}
-            phx-value-relationship={relationship.name}
-            type="button"
-            class="flex py-2 ml-4 px-4 mt-2 bg-slate-800 dark:bg-slate-200 text-white dark:text-slate-900 border-slate-300 dark:border-slate-600 hover:bg-slate-700 dark:hover:bg-slate-300 rounded-md justify-center items-center"
-          >
-            Unload
-          </button>
-
-          <div :if={loaded?(@record, relationship.name)}>
-            {render_relationship_data(assigns, @record, relationship)}
-          </div>
-        </div>
+      <div class="flex items-center justify-between gap-3 px-4 py-2">
+        <h2 class="text-sm font-semibold text-slate-900 dark:text-slate-100">
+          {if AshAdmin.Resource.version?(relationship.destination),
+            do: "History",
+            else: to_name(relationship.name)}
+        </h2>
+        <button
+          :if={!loaded?(@record, relationship.name)}
+          phx-click="load"
+          phx-target={@myself}
+          phx-value-relationship={relationship.name}
+          type="button"
+          class={button_class(:secondary)}
+        >
+          Load
+        </button>
+        <button
+          :if={loaded?(@record, relationship.name) && relationship.cardinality == :many}
+          phx-click="unload"
+          phx-target={@myself}
+          phx-value-relationship={relationship.name}
+          type="button"
+          class={button_class(:secondary)}
+        >
+          Unload
+        </button>
+        <.link
+          :if={path = related_path(assigns, relationship)}
+          navigate={path}
+          class={button_class(:secondary)}
+        >
+          Open
+        </.link>
+      </div>
+      <div
+        :if={loaded?(@record, relationship.name)}
+        class="border-t border-slate-200 dark:border-slate-800 text-sm"
+      >
+        {render_relationship_data(assigns, @record, relationship)}
       </div>
     </div>
     """
   end
+
+  # The page of the one record a loaded relationship points to
+  defp related_path(assigns, %{cardinality: :one, destination: destination} = relationship) do
+    record =
+      loaded?(assigns.record, relationship.name) && Map.get(assigns.record, relationship.name)
+
+    if record && AshAdmin.Resource.show_action(destination) do
+      domain = relationship.domain || Ash.Resource.Info.domain(destination) || assigns.domain
+
+      admin_path(assigns.prefix,
+        domain: AshAdmin.Domain.name(domain),
+        resource: AshAdmin.Resource.name(destination),
+        table: relationship.context[:data_layer][:table],
+        primary_key: encode_primary_key(record),
+        action_type: "read"
+      )
+    end
+  end
+
+  defp related_path(_assigns, _relationship), do: nil
 
   def mount(socket) do
     assign =
@@ -374,13 +528,13 @@ defmodule AshAdmin.Components.Resource.Show do
   defp render_relationship_data(assigns, record, %{
          cardinality: :one,
          name: name,
-         destination: destination,
-         context: context,
-         domain: destination_domain
+         destination: destination
        }) do
     case Map.get(record, name) do
       nil ->
-        "None"
+        ~H"""
+        <div class="px-4 py-3 text-slate-500 dark:text-slate-400">None</div>
+        """
 
       record ->
         assigns =
@@ -388,34 +542,12 @@ defmodule AshAdmin.Components.Resource.Show do
             record: record,
             name: name,
             destination: destination,
-            context: context,
-            destination_domain: destination_domain,
             fields: AshAdmin.Resource.show_relationship_fields(assigns.resource, name)
           )
 
         ~H"""
-        <div class="mb-10">
+        <div>
           {render_attributes(assigns, @record, @destination, @name, @fields)}
-          <div class="px-4 py-3 text-right sm:px-6">
-            <.link
-              :if={AshAdmin.Resource.show_action(@destination)}
-              navigate={
-                admin_path(@prefix,
-                  domain:
-                    AshAdmin.Domain.name(
-                      @destination_domain || Ash.Resource.Info.domain(@destination) || @domain
-                    ),
-                  resource: AshAdmin.Resource.name(@destination),
-                  table: @context[:data_layer][:table],
-                  primary_key: encode_primary_key(@record),
-                  action_type: "read"
-                )
-              }
-              class="inline-flex justify-center py-2 px-4 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-slate-800 hover:bg-slate-700 dark:bg-slate-200 dark:hover:bg-slate-300 dark:text-slate-900 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-slate-500"
-            >
-              Show
-            </.link>
-          </div>
         </div>
         """
     end
@@ -444,7 +576,10 @@ defmodule AshAdmin.Components.Resource.Show do
       )
 
     ~H"""
-    <div class="mb-10 overflow-scroll">
+    <div :if={@data == []} class="px-4 py-3 text-slate-500 dark:text-slate-400">
+      No records yet.
+    </div>
+    <div :if={@data != []} class="overflow-x-auto">
       <Table.table
         data={@data}
         resource={@destination}
@@ -464,113 +599,50 @@ defmodule AshAdmin.Components.Resource.Show do
     """
   end
 
-  defp render_attributes(assigns, record, resource, relationship_name \\ nil, fields \\ nil) do
-    {attributes, flags, bottom_attributes} =
-      case AshAdmin.Components.Resource.Form.attributes(resource, :show) do
-        {attributes, flags, bottom_attributes, _} when is_nil(fields) ->
-          {attributes, flags, bottom_attributes}
-
-        _ ->
-          # An explicit field list keeps the given order in a single grid.
-          {Enum.map(fields, &Ash.Resource.Info.attribute(resource, &1)), [], []}
-      end
+  defp render_attributes(
+         assigns,
+         record,
+         resource,
+         relationship_name \\ nil,
+         fields \\ nil
+       ) do
+    attributes =
+      if fields,
+        do: Enum.map(fields, &Ash.Resource.Info.attribute(resource, &1)),
+        else: show_attributes(resource)
 
     assigns =
       assign(assigns,
         record: record,
         resource: resource,
-        attributes: attributes,
-        flags: flags,
-        bottom_attributes: bottom_attributes,
+        fields: FieldLayout.place(attributes, resource),
         relationship_name: relationship_name
       )
 
     ~H"""
-    <div class="grid grid-cols-6 gap-6">
-      <div
-        :for={attribute <- @attributes}
-        class={
-          classes([
-            "col-span-6",
-            "sm:col-span-2": short_text?(@resource, attribute),
-            "sm:col-span-3": !long_text?(@resource, attribute)
-          ])
-        }
-      >
-        <div class="block text-sm font-medium text-slate-700 dark:text-slate-300">
-          {to_name(attribute.name)}
+    <div class="fields">
+      <dl class="text-sm">
+        <div
+          :for={{attribute, width} <- @fields}
+          class={[
+            "px-4 py-2.5 border-t border-slate-100 dark:border-slate-800",
+            width == :full && "field-full"
+          ]}
+        >
+          <dt class="mb-0.5 text-xs text-slate-500 dark:text-slate-400">
+            {to_name(attribute.name)}
+          </dt>
+          <dd class="min-w-0 break-words text-slate-900 dark:text-slate-100">
+            {render_maybe_sensitive_attribute(
+              assigns,
+              @resource,
+              @record,
+              attribute,
+              @relationship_name
+            )}
+          </dd>
         </div>
-        <div>
-          {render_maybe_sensitive_attribute(
-            assigns,
-            @resource,
-            @record,
-            attribute,
-            @relationship_name
-          )}
-        </div>
-      </div>
-    </div>
-    <div :if={!Enum.empty?(@flags)} class="hidden sm:block" aria-hidden="true">
-      <div class="py-5">
-        <div class="border-t border-slate-200 dark:border-slate-700" />
-      </div>
-    </div>
-    <div :if={!Enum.empty?(@flags)} class="grid grid-cols-6 gap-6">
-      <div
-        :for={attribute <- @flags}
-        class={
-          classes([
-            "col-span-6",
-            "sm:col-span-2": short_text?(@resource, attribute),
-            "sm:col-span-3": !long_text?(@resource, attribute)
-          ])
-        }
-      >
-        <div class="block text-sm font-medium text-slate-700 dark:text-slate-300">
-          {to_name(attribute.name)}
-        </div>
-        <div>
-          {render_maybe_sensitive_attribute(
-            assigns,
-            @resource,
-            @record,
-            attribute,
-            @relationship_name
-          )}
-        </div>
-      </div>
-    </div>
-    <div :if={!Enum.empty?(@bottom_attributes)} class="hidden sm:block" aria-hidden="true">
-      <div class="py-5">
-        <div class="border-t border-slate-200 dark:border-slate-700" />
-      </div>
-    </div>
-    <div :if={!Enum.empty?(@bottom_attributes)} class="grid grid-cols-6 gap-6">
-      <div
-        :for={attribute <- @bottom_attributes}
-        class={
-          classes([
-            "col-span-6",
-            "sm:col-span-2": short_text?(@resource, attribute),
-            "sm:col-span-3":
-              !(long_text?(@resource, attribute) || Ash.Type.embedded_type?(attribute.type))
-          ])
-        }
-      >
-        <div class="block text-sm font-medium text-slate-700 dark:text-slate-300">
-          {to_name(attribute.name)}
-        </div>
-        <div>
-          {render_maybe_sensitive_attribute(
-            assigns,
-            @resource,
-            @record,
-            attribute,
-            @relationship_name
-          )}
-        </div>
-      </div>
+      </dl>
     </div>
     """
   end
@@ -611,50 +683,13 @@ defmodule AshAdmin.Components.Resource.Show do
          nested?
        ) do
     if Map.get(record, name) in [[], nil] do
-      "None"
+      CompactValue.render(attribute, nil, :full)
     else
-      assigns =
-        assign(assigns,
-          resource: resource,
-          record: record,
-          type: type,
-          name: name,
-          attribute: attribute,
-          relationship_name: relationship_name,
-          nested: nested?
-        )
-
-      ~H"""
-      <%= if @nested do %>
-        <ul>
-          <li :for={value <- List.wrap(Map.get(@record, @name))} class="mb-4 pb-4 shadow-md">
-            {render_attribute(
-              assigns,
-              @resource,
-              Map.put(@record, @name, value),
-              %{@attribute | type: @type},
-              @relationship_name,
-              true
-            )}
-          </li>
-        </ul>
-      <% else %>
-        <div class="shadow-md border mt-4 mb-4 ml-4">
-          <ul>
-            <li :for={value <- List.wrap(Map.get(@record, @name))} class="my-4 mb-4 pb-4 shadow-md">
-              {render_attribute(
-                assigns,
-                @resource,
-                Map.put(@record, @name, value),
-                %{@attribute | type: @type},
-                @relationship_name,
-                true
-              )}
-            </li>
-          </ul>
-        </div>
-      <% end %>
-      """
+      if type in CompactValue.tag_types() do
+        render_tags(assigns, Map.get(record, name))
+      else
+        render_list(assigns, resource, record, attribute, relationship_name, nested?)
+      end
     end
   end
 
@@ -735,29 +770,14 @@ defmodule AshAdmin.Components.Resource.Show do
   end
 
   defp render_attribute(
-         assigns,
+         _assigns,
          _resource,
          record,
-         %{name: name, type: Ash.Type.Boolean},
+         %{name: name, type: Ash.Type.Boolean} = attribute,
          _relationship_name,
          _
        ) do
-    case Map.get(record, name) do
-      true ->
-        ~H"""
-        <.icon name="hero-check" class="h-4 w-4 text-slate-600 dark:text-slate-400" />
-        """
-
-      false ->
-        ~H"""
-        <.icon name="hero-x-mark" class="h-4 w-4 text-slate-600 dark:text-slate-400" />
-        """
-
-      _ ->
-        ~H"""
-        <.icon name="hero-minus" class="h-4 w-4 text-slate-600 dark:text-slate-400" />
-        """
-    end
+    CompactValue.render(attribute, Map.get(record, name), :full)
   end
 
   defp render_attribute(
@@ -787,7 +807,7 @@ defmodule AshAdmin.Components.Resource.Show do
        ) do
     case Map.get(record, attribute.name) do
       nil ->
-        ""
+        CompactValue.render(attribute, nil, :full)
 
       %Ash.Union{type: type, value: value} ->
         config = attribute.constraints[:types][type]
@@ -813,7 +833,7 @@ defmodule AshAdmin.Components.Resource.Show do
     else
       if Ash.Type.embedded_type?(attribute.type) do
         if Map.get(record, attribute.name) in [nil, []] do
-          "None"
+          CompactValue.render(attribute, nil, :full)
         else
           assigns =
             assign(assigns,
@@ -826,7 +846,7 @@ defmodule AshAdmin.Components.Resource.Show do
 
           ~H"""
           <%= if @nested do %>
-            <div class="ml-1 pl-2 pr-2">
+            <div class="rounded-md border border-slate-200 dark:border-slate-700">
               {render_attributes(
                 assigns,
                 Map.get(@record, @attribute.name),
@@ -835,7 +855,7 @@ defmodule AshAdmin.Components.Resource.Show do
               )}
             </div>
           <% else %>
-            <div class="shadow-md border mt-4 mb-4 rounded py-2 px-2 ml-1 pl-2 pr-2">
+            <div class="rounded-md border border-slate-200 dark:border-slate-700">
               {render_attributes(
                 assigns,
                 Map.get(@record, @attribute.name),
@@ -857,38 +877,97 @@ defmodule AshAdmin.Components.Resource.Show do
 
         case attribute.type do
           Ash.Type.String ->
-            cond do
-              short_text?(resource, attribute) ->
-                value!(Map.get(record, attribute.name))
+            if Map.get(record, attribute.name) in [nil, ""] do
+              CompactValue.render(attribute, nil, :full)
+            else
+              long? = long_text?(resource, attribute)
 
-              long_text?(resource, attribute) ->
-                ~H"""
-                <textarea
-                  rows="3"
-                  cols="40"
-                  disabled
-                  class="resize-y mt-1 focus:ring-slate-500 focus:border-slate-400 block w-full shadow-sm sm:text-sm border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 rounded-md"
-                ><%= value!(Map.get(@record, @attribute.name)) %></textarea>
-                """
+              compact =
+                !long? && CompactValue.render(attribute, Map.get(record, attribute.name), :full)
 
-              true ->
+              assigns = assign(assigns, :long?, long?)
+
+              compact ||
                 ~H"""
-                <textarea
-                  rows="1"
-                  cols="20"
-                  disabled
-                  class="resize-y mt-1 focus:ring-slate-500 focus:border-slate-400 block w-full shadow-sm sm:text-sm border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 rounded-md"
-                ><%= value!(Map.get(@record, @attribute.name)) %></textarea>
+                <div
+                  class={["whitespace-pre-wrap", @long? && "max-h-96 overflow-y-auto"]}
+                  phx-no-format
+                >{value!(Map.get(@record, @attribute.name))}</div>
                 """
             end
 
           _ ->
-            resource
-            |> AshAdmin.Resource.format_fields()
-            |> FormatHelper.format_attribute(record, attribute)
+            formats = AshAdmin.Resource.format_fields(resource)
+            formatted? = Keyword.has_key?(formats || [], attribute.name)
+
+            (!formatted? &&
+               CompactValue.render(attribute, Map.get(record, attribute.name), :full, resource)) ||
+              FormatHelper.format_attribute(formats, record, attribute)
         end
       end
     end
+  end
+
+  defp render_tags(assigns, values) do
+    assigns = assign(assigns, values: List.wrap(values))
+
+    ~H"""
+    <div class="flex flex-wrap gap-1.5">
+      <span
+        :for={value <- @values}
+        class={["max-w-full truncate", CompactValue.badge_class()]}
+      >
+        {value!(value)}
+      </span>
+    </div>
+    """
+  end
+
+  defp render_list(assigns, resource, record, attribute, relationship_name, nested?) do
+    {:array, type} = attribute.type
+
+    assigns =
+      assign(assigns,
+        resource: resource,
+        record: record,
+        type: type,
+        name: attribute.name,
+        attribute: attribute,
+        relationship_name: relationship_name,
+        nested: nested?
+      )
+
+    ~H"""
+    <%= if @nested do %>
+      <ul class="space-y-2">
+        <li :for={value <- List.wrap(Map.get(@record, @name))}>
+          {render_attribute(
+            assigns,
+            @resource,
+            Map.put(@record, @name, value),
+            %{@attribute | type: @type},
+            @relationship_name,
+            true
+          )}
+        </li>
+      </ul>
+    <% else %>
+      <div>
+        <ul class="space-y-2">
+          <li :for={value <- List.wrap(Map.get(@record, @name))}>
+            {render_attribute(
+              assigns,
+              @resource,
+              Map.put(@record, @name, value),
+              %{@attribute | type: @type},
+              @relationship_name,
+              true
+            )}
+          </li>
+        </ul>
+      </div>
+    <% end %>
+    """
   end
 
   def handle_event("validate-calculation", %{"calculation" => calculation_name} = params, socket) do
@@ -1166,16 +1245,6 @@ defmodule AshAdmin.Components.Resource.Show do
       "<display error>"
   end
 
-  defp short_text?(resource, attribute) do
-    case AshAdmin.Resource.field(resource, attribute.name) do
-      %{type: :short_text} ->
-        true
-
-      _ ->
-        false
-    end
-  end
-
   defp long_text?(resource, attribute) do
     case AshAdmin.Resource.field(resource, attribute.name) do
       %{type: :long_text} ->
@@ -1186,35 +1255,7 @@ defmodule AshAdmin.Components.Resource.Show do
     end
   end
 
-  defp destroy?(resource) do
-    case AshAdmin.Resource.destroy_actions(resource) do
-      nil ->
-        resource
-        |> Ash.Resource.Info.actions()
-        |> Enum.any?(&(&1.type == :destroy))
-
-      [] ->
-        false
-
-      _ ->
-        true
-    end
-  end
-
-  defp update?(resource) do
-    case AshAdmin.Resource.update_actions(resource) do
-      nil ->
-        resource
-        |> Ash.Resource.Info.actions()
-        |> Enum.any?(&(&1.type == :update))
-
-      [] ->
-        false
-
-      _ ->
-        true
-    end
-  end
+  defp update?(resource), do: AshAdmin.Resource.actions_of_type(resource, :update) != []
 
   defp decoded_to_list(""), do: []
 

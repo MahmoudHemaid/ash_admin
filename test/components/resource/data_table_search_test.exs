@@ -23,15 +23,7 @@ defmodule AshAdmin.Test.Components.Resource.DataTableSearchTest do
     html = render_async(view)
     assert html =~ "Apple pie"
     assert html =~ "Banana bread"
-
-    # The search box is hidden with the filters until the Filters button is clicked
-    refute html =~ ~s(name="search")
-
-    view
-    |> element("button[phx-click=toggle_filters]")
-    |> render_click()
-
-    assert render_async(view) =~ ~s(name="search")
+    assert html =~ ~s(name="search")
 
     view
     |> element("form[phx-change=filter_change]")
@@ -46,12 +38,30 @@ defmodule AshAdmin.Test.Components.Resource.DataTableSearchTest do
     {:ok, view, _html} =
       live(conn, "/api/admin?domain=ManyToMany&resource=Profile&action_type=read")
 
+    refute render_async(view) =~ ~s(name="search")
+  end
+
+  test "hiding a column keeps it available in the columns menu", %{conn: conn} do
+    {:ok, view, _html} = live(conn, "/api/admin?domain=Domain&resource=Blog&action_type=read")
     render_async(view)
 
-    view
-    |> element("button[phx-click=toggle_filters]")
-    |> render_click()
+    toggle = "button[phx-click=toggle_column][phx-value-column=id]"
+    assert has_element?(view, toggle <> "[aria-checked=true]")
 
-    refute render_async(view) =~ ~s(name="search")
+    view |> element(toggle) |> render_click()
+
+    assert has_element?(view, toggle <> "[aria-checked=false]")
+    assert has_element?(view, "th.hidden", "ID")
+    assert_push_event(view, "hidden_columns", %{resource: resource, columns: [:id]})
+
+    {:ok, view, _html} =
+      conn
+      |> put_connect_params(%{"hidden_columns" => %{resource => ["id", "gone"]}})
+      |> live("/api/admin?domain=Domain&resource=Blog&action_type=read")
+
+    render_async(view)
+    assert has_element?(view, "th.hidden", "ID")
+    refute has_element?(view, "th.hidden", "Body")
+    assert has_element?(view, "button[popovertarget]", "hidden")
   end
 end

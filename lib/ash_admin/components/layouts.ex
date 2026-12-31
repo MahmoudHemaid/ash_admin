@@ -30,6 +30,11 @@ defmodule AshAdmin.Layouts do
           |> String.replace(~r{</(head|body)}i, "<\\/\\1")
   @app_css File.read!(css_path)
 
+  @version :md5 |> :crypto.hash([@app_js, @app_css]) |> Base.url_encode64(padding: false)
+
+  @doc "Changes whenever the inlined assets do."
+  def version, do: @version
+
   def render("app.js", _), do: @app_js
   def render("app.css", _), do: @app_css
 
@@ -48,12 +53,32 @@ defmodule AshAdmin.Layouts do
         <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0" />
         <meta name="csrf-token" content={get_csrf_token()} />
         <meta name="csp-nonce-style" content={csp_nonce(@conn, :style, @ash_admin_csp_nonce)} />
+        <meta name="ash-admin-version" content={version()} />
         <title>{assigns[:page_title] || AshAdmin.title()}</title>
+        <%!-- Up here so the page is never drawn in the other theme first --%>
+        <script nonce={csp_nonce(@conn, :script, @ash_admin_csp_nonce)}>
+          (() => {
+            const system = window.matchMedia("(prefers-color-scheme: dark)");
+            const applyTheme = () => {
+              let theme = null;
+              try {
+                theme = localStorage.getItem("ash_admin_theme");
+              } catch (_e) { }
+              const dark = theme === "dark" || (theme !== "light" && system.matches);
+              document.documentElement.classList.toggle("dark", dark);
+              window.dispatchEvent(new Event("ash_admin:theme_changed"));
+            };
+            applyTheme();
+            system.addEventListener("change", applyTheme);
+            window.addEventListener("storage", applyTheme);
+            window.addEventListener("ash_admin:theme_chosen", applyTheme);
+          })();
+        </script>
         <style nonce={csp_nonce(@conn, :style, @ash_admin_csp_nonce)}>
           <%= raw(render("app.css", %{})) %>
         </style>
       </head>
-      <body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 h-screen overflow-hidden">
+      <body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 h-[100dvh] overflow-hidden">
         {@inner_content}
       </body>
       <script nonce={csp_nonce(@conn, :script, @ash_admin_csp_nonce)}>

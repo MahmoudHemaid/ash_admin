@@ -20,94 +20,44 @@ defmodule AshAdmin.Components.Resource.GenericAction do
 
   def render(assigns) do
     ~H"""
-    <div class="px-4 md:px-8 pt-8 pb-8">
-      <%= if Enum.empty?(@action.arguments) do %>
-        <div class="flex flex-col items-center">
-          <.form
-            :let={form}
-            as={:form}
-            for={@form}
-            phx-change="validate"
-            phx-submit="save"
-            phx-target={@myself}
-            id="generic-action-form"
+    <div class="max-w-6xl px-4 md:px-6 py-4 md:py-6 space-y-4">
+      <div class={AshAdmin.CoreComponents.card_class()}>
+        <h2 class="px-4 py-3 text-base font-semibold border-b border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100">
+          {AshAdmin.Helpers.to_name(@action.name)}
+        </h2>
+        <.form
+          :let={form}
+          as={:form}
+          for={@form}
+          phx-change="validate"
+          phx-submit="save"
+          phx-target={@myself}
+          id="generic-action-form"
+        >
+          <ul
+            :if={form.source.submitted_once? && all_errors(form) != []}
+            role="alert"
+            class="mx-4 mt-4 px-3 py-2 space-y-1 text-sm rounded-md border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300"
           >
-            <div
-              :if={form.source.submitted_once?}
-              class="mb-4 text-rose-600 dark:text-rose-400"
-            >
-              <ul>
-                <li :for={{field, message} <- all_errors(form)}>
-                  <span :if={field}>
-                    {field}:
-                  </span>
-                  <span>
-                    {message}
-                  </span>
-                </li>
-              </ul>
-            </div>
-            {AshAdmin.Components.Resource.Form.render_attributes(
-              assigns,
-              @resource,
-              @action,
-              form
-            )}
+            <li :for={{field, message} <- all_errors(form)}>
+              <span :if={field} class="font-medium">{field}:</span> {message}
+            </li>
+          </ul>
+          {AshAdmin.Components.Resource.Form.render_attributes(assigns, @resource, @action, form)}
+          <p
+            :if={@action.arguments == []}
+            class="px-4 py-3 text-sm text-slate-600 dark:text-slate-400"
+          >
+            There is nothing to fill in. This runs as soon as you confirm.
+          </p>
+          <div class="flex justify-end px-4 py-3 border-t border-slate-200 dark:border-slate-800">
             <button
               type="submit"
-              class="inline-flex justify-center py-2 px-4 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-slate-800 hover:bg-slate-700 dark:bg-slate-200 dark:hover:bg-slate-300 dark:text-slate-900 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-slate-500"
-            >
-              Run
-            </button>
-          </.form>
-        </div>
-      <% else %>
-        <div class="max-w-2xl mx-auto">
-          <div class="shadow-sm ring-1 ring-slate-200 dark:ring-slate-700 overflow-hidden sm:rounded-md bg-white dark:bg-slate-900">
-            <div class="px-6 py-6">
-              <.form
-                :let={form}
-                as={:form}
-                for={@form}
-                phx-change="validate"
-                phx-submit="save"
-                phx-target={@myself}
-                id="generic-action-form"
-              >
-                <div
-                  :if={form.source.submitted_once?}
-                  class="mb-4 text-rose-600 dark:text-rose-400"
-                >
-                  <ul>
-                    <li :for={{field, message} <- all_errors(form)}>
-                      <span :if={field}>
-                        {field}:
-                      </span>
-                      <span>
-                        {message}
-                      </span>
-                    </li>
-                  </ul>
-                </div>
-                {AshAdmin.Components.Resource.Form.render_attributes(
-                  assigns,
-                  @resource,
-                  @action,
-                  form
-                )}
-                <div class="pt-4 flex justify-center">
-                  <button
-                    type="submit"
-                    class="inline-flex justify-center py-2 px-4 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-slate-800 hover:bg-slate-700 dark:bg-slate-200 dark:hover:bg-slate-300 dark:text-slate-900 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-slate-500"
-                  >
-                    Run
-                  </button>
-                </div>
-              </.form>
-            </div>
+              class={AshAdmin.CoreComponents.button_class(:primary)}
+            >Run</button>
           </div>
-        </div>
-      <% end %>
+        </.form>
+      </div>
 
       {render_result(assigns)}
     </div>
@@ -118,7 +68,7 @@ defmodule AshAdmin.Components.Resource.GenericAction do
 
   defp render_result(%{result: :ok} = assigns) do
     ~H"""
-    <div class="flex justify-center pt-6">
+    <div>
       <span class="text-sm text-slate-600 dark:text-slate-400">Success</span>
     </div>
     """
@@ -128,8 +78,8 @@ defmodule AshAdmin.Components.Resource.GenericAction do
     assigns = assign(assigns, :result_value, result)
 
     ~H"""
-    <div class="max-w-2xl mx-auto mt-6">
-      <div class="shadow-sm ring-1 ring-slate-200 dark:ring-slate-700 overflow-auto sm:rounded-md bg-white dark:bg-slate-900 px-6 py-4">
+    <div>
+      <div class={[AshAdmin.CoreComponents.card_class(), "overflow-auto px-4 py-3 text-sm"]}>
         {AshAdmin.Components.Resource.Show.render_value(
           assigns,
           @result_value,
@@ -143,7 +93,7 @@ defmodule AshAdmin.Components.Resource.GenericAction do
 
   defp render_result(%{result: :error} = assigns) do
     ~H"""
-    <div class="flex justify-center pt-6">
+    <div>
       <span class="text-sm text-rose-600 dark:text-rose-400">Action failed</span>
     </div>
     """

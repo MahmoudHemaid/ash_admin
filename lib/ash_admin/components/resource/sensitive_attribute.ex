@@ -9,30 +9,49 @@ defmodule AshAdmin.Components.Resource.SensitiveAttribute do
 
   import AshAdmin.CoreComponents
 
+  alias AshAdmin.Components.Resource.Helpers.CompactValue
+
   def mount(socket) do
     {:ok, assign(socket, viewed: false)}
   end
 
   def render(assigns) do
-    assigns = assign(assigns, present?: assigns.value not in [nil, ""])
+    # The value itself is only sent to the page once it is shown
+    assigns =
+      assign(assigns,
+        present?: assigns.value not in [nil, ""],
+        text: if(assigns.viewed, do: text(assigns.value))
+      )
 
     ~H"""
-    <div>
-      <span :if={@present? && !@viewed} class="italic">
-        --redacted--
-        <span class="cursor-pointer" phx-click="toggle_sensitive_attribute" phx-target={@myself}>
-          <.icon name="hero-eye-solid" class="w-5 h-5 text-slate-500 dark:text-slate-400" />
-        </span>
-      </span>
-      <span :if={@present? && @viewed}>
+    <div class="inline-flex max-w-full items-center gap-1">
+      <span :if={@present? && !@viewed} class="tracking-widest" aria-label="Hidden value">••••••</span>
+      <span
+        :if={@present? && @viewed}
+        title={@text}
+        class="min-w-0 overflow-hidden text-ellipsis [&_[data-copy]]:hidden"
+      >
         {render_slot(@inner_block)}
-        <span class="cursor-pointer" phx-click="toggle_sensitive_attribute" phx-target={@myself}>
-          <.icon name="hero-eye-slash-solid" class="w-5 h-5 text-slate-500 dark:text-slate-400" />
-        </span>
       </span>
+      <CompactValue.copy_button :if={@text not in [nil, ""]} value={@text} />
+      <button
+        :if={@present?}
+        type="button"
+        phx-click="toggle_sensitive_attribute"
+        phx-target={@myself}
+        aria-label={if @viewed, do: "Hide value", else: "Show value"}
+        class="inline-flex shrink-0 p-1 rounded text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
+      >
+        <.icon name={if @viewed, do: "hero-eye-slash", else: "hero-eye"} class="h-4 w-4" />
+      </button>
     </div>
     """
   end
+
+  defp text(value) when is_binary(value), do: if(String.valid?(value), do: value)
+  defp text(%Ash.CiString{} = value), do: to_string(value)
+  defp text(value) when is_number(value), do: to_string(value)
+  defp text(_value), do: nil
 
   def handle_event("toggle_sensitive_attribute", _params, socket) do
     {:noreply, assign(socket, viewed: !socket.assigns.viewed)}

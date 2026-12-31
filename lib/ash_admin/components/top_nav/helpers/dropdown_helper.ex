@@ -11,18 +11,27 @@ defmodule AshAdmin.Components.TopNav.DropdownHelper do
 
   Groups are ordered as given in `resource_group_labels`. Groups without a
   label follow in the order their resources are declared, and resources
-  without a group come last.
+  without a group come last. The versions AshPaperTrail keeps of a resource are
+  linked from that resource's entry, as `:history`.
   """
   def dropdown_groups(prefix, current_resource, domain) do
+    resources = AshAdmin.Domain.show_resources(domain)
+
     links =
-      for resource <- AshAdmin.Domain.show_resources(domain) do
-        %{
+      for resource <- resources, not history?(resource, resources) do
+        link = %{
           text: AshAdmin.Resource.name(resource),
-          to:
-            "#{prefix}?domain=#{AshAdmin.Domain.name(domain)}&resource=#{AshAdmin.Resource.name(resource)}",
+          to: path(prefix, domain, resource),
           active: resource == current_resource,
           group: AshAdmin.Resource.resource_group(resource)
         }
+
+        if version = Enum.find(resources, &version_of?(&1, resource)) do
+          history = %{to: path(prefix, domain, version), active: version == current_resource}
+          Map.put(link, :history, history)
+        else
+          link
+        end
       end
 
     label_order =
@@ -52,6 +61,16 @@ defmodule AshAdmin.Components.TopNav.DropdownHelper do
         end
     end)
     |> Enum.map(fn {_group, links} -> links end)
+  end
+
+  defp path(prefix, domain, resource) do
+    "#{prefix}?domain=#{AshAdmin.Domain.name(domain)}&resource=#{AshAdmin.Resource.name(resource)}"
+  end
+
+  defp history?(resource, resources), do: Enum.any?(resources, &version_of?(resource, &1))
+
+  defp version_of?(version, resource) do
+    to_string(version) == "#{resource}.Version" && AshAdmin.Resource.version?(version)
   end
 
   def dropdown_group_labels(domain) do
